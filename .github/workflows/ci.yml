@@ -39,8 +39,11 @@ jobs:
       - name: Check Python syntax
         run: python -m compileall -q app migrations tests
 
-      - name: Run offline test suite
-        run: python -m pytest -q
+      - name: Run unit and API tests
+        run: python -m pytest -q -m "not integration"
+
+      - name: Run end-to-end pipeline tests
+        run: python -m pytest -q -m integration
 
       - name: Validate Alembic migration
         env:
