@@ -12,9 +12,9 @@ from decimal import Decimal
 
 from typing import Any
 
-from sqlalchemy import CheckConstraint, ForeignKey, MetaData, UniqueConstraint
+from sqlalchemy import CheckConstraint, ForeignKey, Index, MetaData, UniqueConstraint
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column as mc
-from sqlalchemy.types import BigInteger, DateTime, Float, Integer, Numeric, String, Text, TypeDecorator
+from sqlalchemy.types import BigInteger, Boolean, DateTime, Float, Integer, Numeric, String, Text, TypeDecorator
 
 # SQLAlchemy uses this naming convention when it creates constraints.
 
@@ -132,9 +132,9 @@ class HistoricalPrice(Base):
             name="valid_ohlc_range",
         ),
         CheckConstraint("volume >= 0", name="non_negative_volume"),
-        # Composite index for common query: get_latest(stock_symbol, limit) - stock_id + timestamp DESC
-        # The unique constraint (stock_id, timestamp) serves as a composite index.
-        # For explicit DESC scan optimization, PostgreSQL can scan the unique index backward.
+        # Explicit composite index for the common "latest bars for a stock" query.
+        # PostgreSQL can scan it backward for ORDER BY timestamp DESC.
+        Index("ix_historical_prices_stock_timestamp", "stock_id", "timestamp"),
     )
 
     def __repr__(self) -> str:  # pragma: no cover - debugging helper
@@ -219,4 +219,33 @@ class PaperOrder(Base):
             "status = 'REJECTED' OR side = 'SELL' OR stop_loss IS NOT NULL",
             name="paper_buy_requires_stop",
         ),
+        Index("ix_paper_orders_portfolio_created_at", "portfolio_id", "created_at"),
     )
+
+
+class Alert(Base):
+    """A persisted operational or trading alert for the dashboard."""
+
+    __tablename__ = "alerts"
+
+    id: Mapped[int] = mc(Integer, primary_key=True, autoincrement=True)
+    severity: Mapped[str] = mc(String(10), nullable=False)
+    category: Mapped[str] = mc(String(32), nullable=False)
+    message: Mapped[str] = mc(Text, nullable=False)
+    ticker: Mapped[str | None] = mc(String(12), nullable=True)
+    payload: Mapped[str | None] = mc(Text, nullable=True)
+    acknowledged: Mapped[bool] = mc(Boolean, nullable=False, default=False)
+    created_at: Mapped[datetime] = mc(
+        DateTimeUTC(), index=True, default=lambda: datetime.now(timezone.utc), nullable=False
+    )
+
+    __table_args__ = (
+        CheckConstraint(
+            "severity IN ('INFO', 'WARNING', 'CRITICAL')",
+            name="valid_alert_severity",
+        ),
+        Index("ix_alerts_acknowledged_created_at", "acknowledged", "created_at"),
+    )
+
+    def __repr__(self) -> str:  # pragma: no cover - debugging helper
+        return f"<Alert(severity={self.severity!r}, category={self.category!r})>"

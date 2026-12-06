@@ -1,0 +1,39 @@
+@startuml
+title Cycle de décision (figure 3.4)
+autonumber
+
+participant "Planificateur" as S
+participant Worker as W
+participant Signaux as G
+participant Agents as A
+participant LLM as L
+participant RiskEngine as R
+participant Broker as B
+database DB
+
+S -> W : déclenche le cycle (paire, clôture de bougie)
+W -> DB : crée decision_cycle (clé unique, idempotent)
+W -> DB : lit les bougies et vérifie les trous
+W -> G : indicateurs, probabilité ML, sentiment
+W -> A : lance le pipeline d'agents
+
+A -> L : analystes technique et sentiment
+L --> A : JSON validé
+A -> L : débat haussier et baissier, puis trader
+L --> A : TradeProposal
+A -> DB : journalise les messages (audit)
+A --> W : TradeProposal
+
+W -> R : evaluate(proposal, portefeuille)
+R --> W : RiskVerdict (approuvé, réduit ou refusé)
+
+alt approuvé ou réduit
+  W -> B : place_order(client_order_id)
+  B --> W : confirmation et exécutions
+  W -> DB : orders, fills, positions
+else refusé
+  W -> DB : HOLD forcé et règles déclenchées
+end
+
+W -> DB : portfolio_snapshot
+@enduml

@@ -8,6 +8,7 @@ User instruction: complete all phases in plan.md
 from __future__ import annotations
 
 from collections.abc import Generator
+from contextlib import contextmanager
 from functools import lru_cache
 
 from sqlalchemy import create_engine
@@ -47,11 +48,33 @@ def get_async_engine():
     )
 
 
+@lru_cache
+def get_session_factory() -> sessionmaker[Session]:
+    """Return a process-wide synchronous session factory.
+
+    Background jobs (scheduled research, WebSocket streaming) create their own
+    short-lived sessions from this factory instead of depending on a request.
+    """
+    return sessionmaker(bind=get_engine(), autoflush=False, expire_on_commit=False)
+
+
+@contextmanager
+def session_scope() -> Generator[Session, None, None]:
+    """Run a block in a committed-or-rolled-back session."""
+    session = get_session_factory()()
+    try:
+        yield session
+        session.commit()
+    except Exception:
+        session.rollback()
+        raise
+    finally:
+        session.close()
+
+
 def get_db() -> Generator[Session, None, None]:
     """Yield a session and roll back any uncommitted request work on errors."""
-    session = sessionmaker(
-        bind=get_engine(), autoflush=False, expire_on_commit=False
-    )()
+    session = get_session_factory()()
     try:
         yield session
         session.commit()

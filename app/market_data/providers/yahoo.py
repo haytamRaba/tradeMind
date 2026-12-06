@@ -141,6 +141,51 @@ class YahooFinanceProvider(MarketDataProvider):
             "summary": info.get("longBusinessSummary"),
         }
 
+    def fetch_fundamentals(self, ticker: str | None = None) -> dict[str, Any]:
+        """Return the fundamental fields used by the fundamental-analysis agent.
+
+        Every field is optional: Yahoo frequently omits metrics for ETFs, ADRs,
+        and newly listed companies.  The analyzer reports missing data instead
+        of inventing values.
+        """
+        symbol = self._symbol(ticker)
+        try:
+            info = yf.Ticker(symbol).get_info()
+        except Exception as exc:
+            logger.info("Yahoo fundamentals unavailable for %s: %s", symbol, exc)
+            if "429" in str(exc) or "rate limit" in str(exc).lower():
+                raise ProviderRateLimitError(f"Yahoo Finance rate limited {symbol}") from exc
+            raise ProviderNetworkError(
+                f"Yahoo Finance could not retrieve fundamentals for {symbol}"
+            ) from exc
+        if not info or not any(info.get(key) for key in ("shortName", "longName", "symbol")):
+            raise ProviderInvalidTicker(
+                f"Yahoo Finance returned no fundamentals for '{symbol}'"
+            )
+        return {
+            "ticker": symbol,
+            "name": info.get("longName") or info.get("shortName") or symbol,
+            "sector": info.get("sector"),
+            "industry": info.get("industry"),
+            "currency": info.get("currency"),
+            "market_cap": info.get("marketCap"),
+            "current_price": info.get("currentPrice") or info.get("regularMarketPrice"),
+            "trailing_pe": info.get("trailingPE"),
+            "forward_pe": info.get("forwardPE"),
+            "price_to_book": info.get("priceToBook"),
+            "profit_margin": info.get("profitMargins"),
+            "operating_margin": info.get("operatingMargins"),
+            "revenue_growth": info.get("revenueGrowth"),
+            "earnings_growth": info.get("earningsGrowth"),
+            "debt_to_equity": info.get("debtToEquity"),
+            "return_on_equity": info.get("returnOnEquity"),
+            "free_cash_flow": info.get("freeCashflow"),
+            "dividend_yield": info.get("dividendYield"),
+            "beta": info.get("beta"),
+            "target_mean_price": info.get("targetMeanPrice"),
+            "recommendation_key": info.get("recommendationKey"),
+        }
+
     @staticmethod
     def _normalize_columns(frame: pd.DataFrame) -> pd.DataFrame:
         if isinstance(frame.columns, pd.MultiIndex):

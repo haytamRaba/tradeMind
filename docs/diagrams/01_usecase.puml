@@ -1,0 +1,53 @@
+@startuml
+left to right direction
+skinparam linetype ortho
+skinparam rectangle {
+  BackgroundColor<<tradeMind>> #fdfdfd
+  BorderColor tmnavy
+}
+
+:Trader: as T
+:Administrateur: as A
+:Observateur: as O
+:Planificateur: as S
+:Courtier simulé: as B
+:Fournisseur LLM: as L
+
+rectangle "TradeMind" <<tradeMind>> {
+  (S'authentifier) as UC1
+  (Configurer paires et paramètres) as UC2
+  (Consulter le tableau de bord) as UC3
+  (Consulter le détail d'une décision) as UC4
+  (Lancer et comparer des backtests) as UC5
+  (Mettre en pause ou kill switch) as UC6
+  (Gérer utilisateurs et limites de risque) as UC7
+  (Exécuter un cycle de décision) as UC8
+  (Collecter les données) as UC9
+  (Analyser avec les agents) as UC10
+  (Vérifier le risque) as UC11
+  (Passer un ordre simulé) as UC12
+}
+
+' Authentification : tous les acteurs humains y passent (<<include>>).
+' Représenté ici pour être complet (autrefois omis pour la lisibilité).
+T ..> UC1 : <<include>>
+A ..> UC1 : <<include>>
+O ..> UC1 : <<include>>
+
+T --> UC2
+T --> UC3
+T --> UC4
+T --> UC5
+A --> UC6
+A --> UC7
+O --> UC3
+O --> UC4
+S --> UC8
+S --> UC9
+UC8 ..> UC10 : <<include>>
+UC8 ..> UC11 : <<include>>
+UC8 ..> UC12 : <<include>>
+UC10 --> L
+UC12 --> B
+UC9 --> B
+@enduml

@@ -14,6 +14,30 @@ from app.agents.research_agent.schemas import ResearchReport
 logger = logging.getLogger(__name__)
 
 
+def report_facts(report: ResearchReport) -> dict:
+    """Return the stable, non-invented facts an LLM may explain."""
+    return {
+        "ticker": report.ticker,
+        "latest_price": report.latest_price,
+        "indicators": report.indicators,
+        "signal": report.signal.value,
+        "strategy_votes": {
+            "buy": report.decision.buy_votes,
+            "sell": report.decision.sell_votes,
+            "hold": report.decision.hold_votes,
+        },
+        "strategies": [
+            {
+                "name": result.strategy,
+                "signal": result.signal.value,
+                "evidence": result.evidence,
+            }
+            for result in report.decision.strategies
+        ],
+        "limitations": report.limitations,
+    }
+
+
 class ResearchNarrator:
     """Explain computed evidence while leaving all signals to Python code."""
 
@@ -51,26 +75,7 @@ class ResearchNarrator:
 
     @staticmethod
     def _facts(report: ResearchReport) -> dict:
-        return {
-            "ticker": report.ticker,
-            "latest_price": report.latest_price,
-            "indicators": report.indicators,
-            "signal": report.signal.value,
-            "strategy_votes": {
-                "buy": report.decision.buy_votes,
-                "sell": report.decision.sell_votes,
-                "hold": report.decision.hold_votes,
-            },
-            "strategies": [
-                {
-                    "name": result.strategy,
-                    "signal": result.signal.value,
-                    "evidence": result.evidence,
-                }
-                for result in report.decision.strategies
-            ],
-            "limitations": report.limitations,
-        }
+        return report_facts(report)
 
     @staticmethod
     def _output_text(payload: dict) -> str:

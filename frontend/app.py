@@ -31,15 +31,16 @@ def main():
     with st.sidebar:
         st.header("⚙️ Configuration")
 
-        # API Key input
-        api_key = st.text_input(
+        # API Key input. Seed it from .env so the browser WebSocket (which
+        # cannot reuse the HTTP client's headers) can authenticate too.
+        if "api_key" not in st.session_state and settings.api_key:
+            st.session_state["api_key"] = settings.api_key
+        st.text_input(
             "API Key",
             type="password",
-            value=st.session_state.get("api_key", ""),
-            help="Enter your API key for authenticated endpoints",
+            key="api_key",
+            help="Enter your API key for authenticated endpoints and WebSocket streams",
         )
-        if api_key:
-            st.session_state["api_key"] = api_key
 
         # API Base URL
         api_url = st.text_input(

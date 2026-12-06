@@ -15,29 +15,78 @@ import streamlit as st
 import pandas as pd
 
 from frontend.services.api_client import get_api_client
-from frontend.services.cache import cached_portfolio, cached_orders, invalidate_portfolio, invalidate_orders
+from frontend.services.async_runner import run_async
+from frontend.services.cache import (
+    cached_alerts,
+    cached_orders,
+    cached_portfolio,
+    cached_portfolios,
+    invalidate_alerts,
+    invalidate_orders,
+    invalidate_portfolio,
+)
 from frontend.components.charts import create_equity_curve, create_pnl_chart
+from frontend.components.forms import ticker_selector
+from frontend.components.live_feed import render_live_position_feed
 
 
 def main():
     st.title("📈 Paper Trading Dashboard")
 
-    # Refresh button
-    col1, col2, col3 = st.columns([1, 1, 4])
-    with col1:
-        if st.button("🔄 Refresh Portfolio", use_container_width=True):
+    # Portfolio selection and creation
+    try:
+        portfolios = cached_portfolios()
+    except Exception:
+        portfolios = []
+    portfolio_names = [item.get("name", "default") for item in portfolios] or ["default"]
+    if "default" not in portfolio_names:
+        portfolio_names.insert(0, "default")
+    portfolio_col, refresh_col, monitor_col, create_col = st.columns([2, 1, 1, 1])
+    with portfolio_col:
+        portfolio = st.selectbox(
+            "Paper Portfolio", portfolio_names, key="trading_portfolio"
+        )
+    with refresh_col:
+        if st.button("🔄 Refresh", use_container_width=True):
             invalidate_portfolio()
             invalidate_orders()
+            invalidate_alerts()
             st.rerun()
-    with col2:
+    with monitor_col:
         if st.button("🔍 Monitor Stops", use_container_width=True):
-            monitor_positions()
+            monitor_positions(portfolio)
+    with create_col:
+        with st.popover("➕ New Portfolio"):
+            new_name = st.text_input("Name", key="new_portfolio_name")
+            new_cash = st.number_input(
+                "Starting cash",
+                min_value=1_000.0,
+                value=100_000.0,
+                step=1_000.0,
+                key="new_portfolio_cash",
+            )
+            if st.button("Create", type="primary", key="create_portfolio_btn"):
+                if new_name.strip():
+                    try:
+                        run_async(
+                            lambda client: client.create_portfolio(
+                                new_name.strip(), new_cash
+                            )
+                        )
+                        invalidate_portfolio()
+                        invalidate_orders()
+                        st.success(f"Created portfolio '{new_name.strip().lower()}'")
+                        st.rerun()
+                    except Exception as exc:
+                        st.error(f"Could not create portfolio: {exc}")
+                else:
+                    st.warning("Enter a portfolio name.")
 
     # Load portfolio
     with st.spinner("Loading portfolio..."):
         try:
-            portfolio = cached_portfolio()
-            orders = cached_orders(50)
+            portfolio_data = cached_portfolio(portfolio)
+            orders = cached_orders(50, portfolio)
         except Exception as e:
             st.error(f"Failed to load data: {e}")
             return
@@ -45,18 +94,18 @@ def main():
     # Portfolio overview
     st.subheader("💼 Portfolio Overview")
     m1, m2, m3, m4 = st.columns(4)
-    m1.metric("Equity", f"${portfolio.get('equity', 0):,.2f}")
-    m2.metric("Cash", f"${portfolio.get('cash', 0):,.2f}")
-    m3.metric("Market Exposure", f"${portfolio.get('market_exposure', 0):,.2f}")
-    m4.metric("Unrealized P&L", f"${portfolio.get('unrealized_pnl', 0):,.2f}")
+    m1.metric("Equity", f"${portfolio_data.get('equity', 0):,.2f}")
+    m2.metric("Cash", f"${portfolio_data.get('cash', 0):,.2f}")
+    m3.metric("Market Exposure", f"${portfolio_data.get('market_exposure', 0):,.2f}")
+    m4.metric("Unrealized P&L", f"${portfolio_data.get('unrealized_pnl', 0):,.2f}")
 
     m5, m6, m7 = st.columns(3)
-    m5.metric("Realized P&L (Today)", f"${portfolio.get('realized_pnl_today', 0):,.2f}")
-    m6.metric("Starting Cash", f"${portfolio.get('starting_cash', 0):,.2f}")
-    m7.metric("Positions", len(portfolio.get('positions', [])))
+    m5.metric("Realized P&L (Today)", f"${portfolio_data.get('realized_pnl_today', 0):,.2f}")
+    m6.metric("Starting Cash", f"${portfolio_data.get('starting_cash', 0):,.2f}")
+    m7.metric("Positions", len(portfolio_data.get('positions', [])))
 
     # Positions table
-    positions = portfolio.get("positions", [])
+    positions = portfolio_data.get("positions", [])
     if positions:
         st.subheader("📦 Open Positions")
         pos_df = pd.DataFrame(positions)
@@ -75,12 +124,26 @@ def main():
                 "unrealized_pnl_pct": "{:+.2f}%",
                 "stop_loss": "${:.2f}",
                 "take_profit": "${:.2f}",
-            }).applymap(lambda v: "color: green" if isinstance(v, (int, float)) and v > 0 else ("color: red" if isinstance(v, (int, float)) and v < 0 else ""), subset=["unrealized_pnl", "unrealized_pnl_pct"]),
+            }).map(lambda v: "color: green" if isinstance(v, (int, float)) and v > 0 else ("color: red" if isinstance(v, (int, float)) and v < 0 else ""), subset=["unrealized_pnl", "unrealized_pnl_pct"]),
             use_container_width=True,
             hide_index=True,
         )
     else:
         st.info("No open positions")
+
+    # Live WebSocket position monitoring
+    with st.expander("🔴 Live Position Feed (WebSocket)", expanded=False):
+        monitor_live = st.toggle(
+            "Monitor protective stops on every tick",
+            value=False,
+            key="live_monitor_stops",
+        )
+        render_live_position_feed(
+            portfolio,
+            interval_seconds=10,
+            monitor=monitor_live,
+            height=280,
+        )
 
     # Execute trade section
     st.divider()
@@ -88,7 +151,9 @@ def main():
     with st.form("execute_trade"):
         col1, col2, col3 = st.columns(3)
         with col1:
-            trade_ticker = st.text_input("Ticker", placeholder="MSFT").upper()
+            trade_ticker = ticker_selector(
+                "Ticker", key="trade_ticker", default="MSFT"
+            )
         with col2:
             idempotency_key = st.text_input("Idempotency Key", placeholder="trade-msft-20240115")
         with col3:
@@ -96,7 +161,7 @@ def main():
             submit = st.form_submit_button("Execute Trade", type="primary", use_container_width=True)
 
         if submit and trade_ticker and idempotency_key:
-            execute_trade(trade_ticker, idempotency_key)
+            execute_trade(trade_ticker, idempotency_key, portfolio)
 
     # Order history
     st.divider()
@@ -112,36 +177,71 @@ def main():
     else:
         st.info("No orders yet")
 
+    # Alerts
+    with st.expander("🔔 Recent Alerts", expanded=False):
+        try:
+            alerts = cached_alerts(50)
+        except Exception as exc:
+            alerts = []
+            st.caption(f"Alerts unavailable: {exc}")
+        if not alerts:
+            st.caption("No alerts yet.")
+        for alert in alerts:
+            cols = st.columns([1, 4, 1])
+            cols[0].write(f"**{alert.get('severity')}**")
+            cols[1].write(
+                f"{alert.get('message')} "
+                f"`{alert.get('ticker') or ''}` — {alert.get('created_at', '')}"
+            )
+            if not alert.get("acknowledged"):
+                if cols[2].button("Ack", key=f"ack_{alert.get('id')}"):
+                    try:
+                        run_async(
+                            lambda client, alert_id=alert["id"]: client.acknowledge_alert(
+                                alert_id
+                            )
+                        )
+                        invalidate_alerts()
+                        st.rerun()
+                    except Exception as exc:
+                        st.error(f"Acknowledge failed: {exc}")
+            else:
+                cols[2].caption("Acked")
 
-def execute_trade(ticker: str, idempotency_key: str):
+
+def execute_trade(ticker: str, idempotency_key: str, portfolio: str = "default"):
     """Execute a paper trade."""
-    from frontend.services.async_runner import run_async
-
     try:
         with st.spinner(f"Executing trade for {ticker}..."):
-            result = run_async(lambda c: c.execute_trade(ticker, idempotency_key))
+            result = run_async(
+                lambda client: client.execute_trade(
+                    ticker, idempotency_key, portfolio
+                )
+            )
         st.success(f"Trade executed: {result.get('execution', {}).get('status', 'Unknown')}")
         st.json(result)
         invalidate_portfolio()
         invalidate_orders()
+        invalidate_alerts()
         st.rerun()
     except Exception as e:
         st.error(f"Trade failed: {e}")
 
 
-def monitor_positions():
+def monitor_positions(portfolio: str = "default"):
     """Monitor protective stops."""
-    from frontend.services.async_runner import run_async
-
     try:
         with st.spinner("Monitoring positions..."):
-            result = run_async(lambda c: c.monitor_positions())
+            result = run_async(
+                lambda client: client.monitor_positions(portfolio)
+            )
         st.success(f"Monitoring complete: {len(result.get('exits', []))} exits triggered")
         if result.get("exits"):
             for exit in result["exits"]:
                 st.info(f"Exit: {exit.get('ticker')} - {exit.get('message')}")
         invalidate_portfolio()
         invalidate_orders()
+        invalidate_alerts()
         st.rerun()
     except Exception as e:
         st.error(f"Monitor failed: {e}")

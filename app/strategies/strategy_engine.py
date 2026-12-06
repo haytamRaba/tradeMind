@@ -3,10 +3,21 @@
 from pydantic import BaseModel
 
 from app.strategies.base import Strategy, StrategyResult, TradeSignal
+from app.strategies.bollinger_bands import BollingerBandsStrategy
 from app.strategies.macd_momentum import MACDMomentum
 from app.strategies.moving_average import MovingAverageCrossover
 from app.strategies.rsi_mean_reversion import RSIMeanReversion
 from app.strategies.trend_following import TrendFollowing
+from app.strategies.volume_weighted import VolumeWeightedStrategy
+
+STRATEGY_REGISTRY: dict[str, type[Strategy]] = {
+    "moving_average_crossover": MovingAverageCrossover,
+    "rsi_mean_reversion": RSIMeanReversion,
+    "macd_momentum": MACDMomentum,
+    "trend_following": TrendFollowing,
+    "bollinger_bands": BollingerBandsStrategy,
+    "volume_weighted": VolumeWeightedStrategy,
+}
 
 
 class StrategyDecision(BaseModel):
@@ -26,6 +37,8 @@ class StrategyEngine:
             RSIMeanReversion(),
             MACDMomentum(),
             TrendFollowing(),
+            BollingerBandsStrategy(),
+            VolumeWeightedStrategy(),
         ]
 
     def evaluate(

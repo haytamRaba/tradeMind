@@ -1,0 +1,25 @@
+@startuml
+title Diagramme d'activité d'un cycle (figure 3.7, facultatif)
+
+start
+:Clôture de bougie;
+if (Données complètes ?) then (oui)
+  :Calculer les signaux;
+  :Exécuter les agents;
+  if (Sortie valide ?) then (oui)
+    :Obtenir le TradeProposal;
+  else (non)
+    :HOLD par défaut;
+  endif
+  :Évaluer le risque;
+  if (Approuvé ?) then (oui)
+    :Passer l'ordre simulé;
+  else (non)
+    :Journaliser le refus;
+  endif
+else (non)
+  :Alerter et forcer HOLD;
+endif
+:Enregistrer snapshot et audit;
+stop
+@enduml

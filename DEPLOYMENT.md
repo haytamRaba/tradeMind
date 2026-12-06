@@ -55,10 +55,30 @@ API_KEY=your-api-key-for-authentication
 OPENAI_API_KEY=sk-...  # Optional: for AI narration
 YAHOO_FINANCE_TIMEOUT=30
 
+# Paper trading and risk limits
+PAPER_INITIAL_CASH=100000
+MAX_RISK_PER_TRADE_PCT=0.01
+MAX_POSITION_PCT=0.10
+MAX_PORTFOLIO_EXPOSURE_PCT=0.50
+MAX_DAILY_LOSS_PCT=0.05
+MAX_OPEN_POSITIONS=10
+MAX_CORRELATION=0.85
+SYMBOL_CATALOG_AUTOSEED=true
+
+# Alerts and scheduled research
+ALERTS_ENABLED=true
+# ALERT_WEBHOOK_URL=https://hooks.slack.com/services/...
+SCHEDULED_RESEARCH_ENABLED=false
+SCHEDULED_RESEARCH_TICKERS=MSFT,AAPL,NVDA
+SCHEDULED_RESEARCH_INTERVAL_MINUTES=60
+SCHEDULED_RESEARCH_EXECUTE=false
+
 # Frontend
 FASTAPI_BASE_URL=http://api:8000
 STREAMLIT_SERVER_PORT=8501
 ```
+
+When `API_KEY` is set, WebSocket clients must send it as `?api_key=...` or an `X-API-Key` header. The dashboard forwards the key configured in its environment (or the one entered in the sidebar) to both HTTP and WebSocket requests.
 
 ## Production Deployment Options
 

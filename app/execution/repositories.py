@@ -17,29 +17,59 @@ class PaperPortfolioRepository:
     def __init__(self, session: Session) -> None:
         self.session = session
 
-    def get_default(self, initial_cash: Decimal) -> PaperPortfolio:
-        """Create the paper account once, then lock it for order updates."""
+    def get_or_create(self, name: str, initial_cash: Decimal) -> PaperPortfolio:
+        """Create a named paper account once, then lock it for order updates."""
+        name = name.strip().lower()
+        if not name or len(name) > 48:
+            raise ValueError("portfolio name must contain between 1 and 48 characters")
         existing = self.session.scalar(
             select(PaperPortfolio)
-            .where(PaperPortfolio.name == "default")
+            .where(PaperPortfolio.name == name)
             .with_for_update()
         )
         if existing is None:
             insert = sqlite_insert if self.session.get_bind().dialect.name == "sqlite" else postgres_insert
             self.session.execute(
                 insert(PaperPortfolio)
-                .values(name="default", starting_cash=initial_cash, cash=initial_cash)
+                .values(name=name, starting_cash=initial_cash, cash=initial_cash)
                 .on_conflict_do_nothing(index_elements=["name"])
             )
             self.session.flush()
             existing = self.session.scalar(
                 select(PaperPortfolio)
-                .where(PaperPortfolio.name == "default")
+                .where(PaperPortfolio.name == name)
                 .with_for_update()
             )
         if existing is None:
-            raise RuntimeError("Default paper portfolio could not be created")
+            raise RuntimeError(f"Paper portfolio '{name}' could not be created")
         return existing
+
+    def get_default(self, initial_cash: Decimal) -> PaperPortfolio:
+        return self.get_or_create("default", initial_cash)
+
+    def create(self, name: str, starting_cash: Decimal) -> PaperPortfolio:
+        """Create a new named account, rejecting duplicate names."""
+        name = name.strip().lower()
+        if not name or len(name) > 48:
+            raise ValueError("portfolio name must contain between 1 and 48 characters")
+        if starting_cash <= 0:
+            raise ValueError("starting cash must be positive")
+        existing = self.session.scalar(
+            select(PaperPortfolio).where(PaperPortfolio.name == name)
+        )
+        if existing is not None:
+            raise ValueError(f"portfolio '{name}' already exists")
+        account = PaperPortfolio(
+            name=name, starting_cash=starting_cash, cash=starting_cash
+        )
+        self.session.add(account)
+        self.session.flush()
+        return account
+
+    def list_all(self) -> list[PaperPortfolio]:
+        return list(
+            self.session.scalars(select(PaperPortfolio).order_by(PaperPortfolio.name))
+        )
 
     def positions(self, portfolio_id: int) -> list[tuple[PaperPosition, Stock]]:
         return list(

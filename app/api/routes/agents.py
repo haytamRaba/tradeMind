@@ -45,12 +45,15 @@ def run_research(
 def run_trading_agent(
     ticker: str,
     request: TradeExecutionRequest,
+    portfolio: str = "default",
     research_agent: ResearchAgent = Depends(get_research_agent),
     trading_agent: TradingAgent = Depends(get_trading_agent),
 ) -> dict:
     try:
         report = research_agent.run(ticker)
-        execution = trading_agent.execute(report, idempotency_key=request.idempotency_key)
+        execution = trading_agent.execute(
+            report, idempotency_key=request.idempotency_key, portfolio=portfolio
+        )
         return {"research": report, "execution": execution}
     except Exception as exc:
         _raise_market_data_error(exc)
@@ -62,9 +65,12 @@ def run_trading_agent(
     tags=["paper trading"],
 )
 def get_paper_portfolio(
+    portfolio: str = "default",
     agent: TradingAgent = Depends(get_trading_agent),
 ) -> dict:
-    return agent.get_portfolio()
+    if portfolio == "default":
+        return agent.get_portfolio()
+    return agent.get_portfolio(portfolio)
 
 
 @router.get(
@@ -74,9 +80,12 @@ def get_paper_portfolio(
 )
 def get_paper_orders(
     limit: Annotated[int, Query(ge=1, le=500)] = 100,
+    portfolio: str = "default",
     agent: TradingAgent = Depends(get_trading_agent),
 ) -> list[dict]:
-    return agent.get_orders(limit)
+    if portfolio == "default":
+        return agent.get_orders(limit)
+    return agent.get_orders(limit, portfolio=portfolio)
 
 
 @router.post(
@@ -85,6 +94,9 @@ def get_paper_orders(
     tags=["paper trading"],
 )
 def monitor_paper_positions(
+    portfolio: str = "default",
     agent: TradingAgent = Depends(get_trading_agent),
 ) -> dict:
-    return agent.monitor_positions()
+    if portfolio == "default":
+        return agent.monitor_positions()
+    return agent.monitor_positions(portfolio)

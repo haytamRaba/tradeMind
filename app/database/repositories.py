@@ -62,6 +62,65 @@ class StockRepository:
         """Return every stock row, oldest first (by symbol)."""
         return self.session.scalars(select(Stock).order_by(Stock.symbol)).all()
 
+    def count(self) -> int:
+        """Return the number of known symbols."""
+        return self.session.scalar(sa.select(sa.func.count(Stock.id))) or 0
+
+    def search(self, query: str | None = None, *, limit: int = 250) -> list[Stock]:
+        """Search symbols by ticker or company name, alphabetically."""
+        stmt = select(Stock)
+        if query:
+            needle = f"%{query.strip().upper()}%"
+            stmt = stmt.where(
+                sa.or_(
+                    sa.func.upper(Stock.symbol).like(needle),
+                    sa.func.upper(Stock.name).like(needle),
+                )
+            )
+        stmt = stmt.order_by(Stock.symbol).limit(limit)
+        return list(self.session.scalars(stmt))
+
+    def upsert_catalog(self, entries: list[dict[str, Any]]) -> int:
+        """Insert catalog entries idempotently and return how many were new.
+
+        Existing rows are preserved so that richer company metadata fetched from
+        the market-data provider is never overwritten by the static catalog.
+        """
+        if not entries:
+            return 0
+        existing = {
+            row
+            for row in self.session.scalars(
+                select(Stock.symbol).where(
+                    Stock.symbol.in_([entry["symbol"].upper() for entry in entries])
+                )
+            )
+        }
+        payload = []
+        for entry in entries:
+            symbol = str(entry["symbol"]).strip().upper()
+            if not symbol or symbol in existing:
+                continue
+            payload.append(
+                {
+                    "symbol": symbol,
+                    "name": (entry.get("name") or symbol)[:128],
+                    "exchange": (entry.get("exchange") or "UNKNOWN")[:16],
+                    "sector": (entry.get("sector") or "UNKNOWN")[:64],
+                    "market_cap": entry.get("market_cap"),
+                    "currency": (entry.get("currency") or "USD")[:3],
+                    "country": (entry.get("country") or "US")[:32],
+                }
+            )
+        if not payload:
+            return 0
+        bind = self.session.get_bind()
+        insert = sqlite_insert if bind.dialect.name == "sqlite" else pg_insert
+        stmt = insert(Stock).values(payload).on_conflict_do_nothing(index_elements=["symbol"])
+        self.session.execute(stmt)
+        self.session.flush()
+        return len(payload)
+
 
 class HistoricalPriceRepository:
     """CRUD + idempotent upsert for ``historical_prices``."""

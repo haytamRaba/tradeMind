@@ -19,6 +19,46 @@ import streamlit as st
 import pandas as pd
 from typing import Any, Callable
 
+from frontend.services.cache import cached_symbols
+
+
+def ticker_selector(
+    label: str = "Ticker Symbol",
+    key: str = "ticker_selector",
+    default: str = "MSFT",
+    help_text: str | None = None,
+) -> str:
+    """Render a searchable ticker selector backed by the saved symbol catalog.
+
+    Symbols are fetched from ``GET /api/v1/symbols`` (which seeds the bundled
+    catalog and includes every ticker ever fetched from the provider).  If the
+    API is unavailable a small built-in list keeps the page usable.
+    """
+    catalog = cached_symbols()
+    labels: dict[str, str] = {}
+    for item in catalog:
+        if not isinstance(item, dict):
+            continue
+        symbol = str(item.get("symbol", "")).strip().upper()
+        if not symbol:
+            continue
+        name = str(item.get("name") or symbol)
+        labels[symbol] = f"{symbol} — {name[:48]}"
+    default_symbol = default.strip().upper()
+    options = sorted(labels)
+    if default_symbol and default_symbol not in labels:
+        labels[default_symbol] = default_symbol
+        options = sorted(labels)
+    index = options.index(default_symbol) if default_symbol in options else 0
+    return st.selectbox(
+        label,
+        options or [default_symbol],
+        index=index,
+        format_func=lambda symbol: labels.get(symbol, symbol),
+        key=key,
+        help=help_text or "Select a ticker from the saved symbol catalog.",
+    )
+
 
 def ticker_search_form(
     label: str = "Ticker Symbol",
@@ -26,17 +66,12 @@ def ticker_search_form(
     key: str = "ticker_search",
     on_submit: Callable[[str], Any] | None = None,
 ) -> str:
-    """Ticker search input with submit button."""
+    """Ticker selector with a search button."""
     col1, col2 = st.columns([3, 1])
     with col1:
-        ticker = st.text_input(
-            label,
-            placeholder=placeholder,
-            key=key,
-            label_visibility="collapsed",
-        ).upper()
+        ticker = ticker_selector(label, key=f"{key}_select")
     with col2:
-        submitted = st.form_submit_button("🔍 Search", use_container_width=True)
+        submitted = st.button("🔍 Search", use_container_width=True, key=f"{key}_submit")
 
     if submitted and ticker and on_submit:
         on_submit(ticker)
@@ -76,11 +111,11 @@ def trade_execution_form(
     with st.form(key):
         col1, col2 = st.columns(2)
         with col1:
-            ticker = st.text_input(
+            ticker = ticker_selector(
                 "Ticker",
-                placeholder="MSFT",
                 key=f"{key}_ticker",
-            ).upper()
+                default="MSFT",
+            )
         with col2:
             idempotency_key = st.text_input(
                 "Idempotency Key",
@@ -107,11 +142,11 @@ def research_run_form(
 ) -> str:
     """Research agent execution form."""
     with st.form(key):
-        ticker = st.text_input(
+        ticker = ticker_selector(
             "Ticker",
-            placeholder="MSFT",
             key=f"{key}_ticker",
-        ).upper()
+            default="MSFT",
+        )
 
         submitted = st.form_submit_button(
             "🔬 Run Research",

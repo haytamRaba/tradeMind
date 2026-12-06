@@ -25,6 +25,7 @@ class FrontendSettings(BaseSettings):
     # API connection
     api_base_url: str = Field(default="http://localhost:8000", validation_alias="FASTAPI_BASE_URL")
     api_timeout: int = 30
+    api_key: str | None = Field(default=None, validation_alias="API_KEY")
 
     # Streamlit config
     page_title: str = "TradeMind"

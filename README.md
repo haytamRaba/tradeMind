@@ -4,7 +4,9 @@ TradeMind is an AI-assisted stock research and paper-trading platform. The long-
 
 ## Current phase
 
-Phase 2 adds a functional Research Agent and a risk-limited paper Trading Agent on top of the Phase 1 market-data platform. The agents run locally without an OpenAI key; an optional OpenAI Responses API call can explain computed research evidence. AI output never changes a quantitative signal or bypasses trading controls.
+Phases 1–4 are complete: validated market data, six deterministic strategies, a backtester and optimizer, multi-portfolio paper trading with correlation limits, persisted alerts, WebSocket streams, scheduled research, and optional explainability agents (rationale, debate, news sentiment, fundamentals). The Streamlit dashboard provides ticker dropdowns backed by a saved symbol catalog, a backtest visualizer, and live price/position feeds.
+
+The platform runs locally without an OpenAI key; an optional OpenAI Responses API call can explain computed research evidence. AI output never changes a quantitative signal or bypasses trading controls.
 
 All order execution is simulated. No live broker integration is enabled.
 
@@ -78,6 +80,16 @@ uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 
 Interactive API docs are available at `http://localhost:8000/docs`. The OpenAPI document is at `http://localhost:8000/openapi.json`.
 
+### 7. Start the Streamlit dashboard
+
+In a second terminal:
+
+```bash
+streamlit run frontend/app.py
+```
+
+The dashboard uses the sidebar API URL (default `http://localhost:8000`) and the saved symbol catalog for every ticker selection. Pages cover market data, research and agent insights, paper trading, risk/rebalancing, order history, and backtesting.
+
 ## Environment variables
 
 | Variable | Default | Description |
@@ -102,6 +114,14 @@ Interactive API docs are available at `http://localhost:8000/docs`. The OpenAPI 
 | `MAX_PORTFOLIO_EXPOSURE_PCT` | `0.50` | Maximum total long exposure |
 | `MAX_DAILY_LOSS_PCT` | `0.05` | Stops new buys after realized daily losses reach this limit |
 | `MAX_OPEN_POSITIONS` | `10` | Maximum number of simultaneous positions |
+| `MAX_CORRELATION` | `0.85` | Reject a new buy whose return correlation with an open position exceeds this |
+| `SYMBOL_CATALOG_AUTOSEED` | `true` | Persist the bundled ticker catalog on first symbol-selector use |
+| `ALERTS_ENABLED` | `true` | Persist alerts and deliver them to the webhook when configured |
+| `ALERT_WEBHOOK_URL` | unset | Optional Slack/Discord/custom JSON webhook |
+| `SCHEDULED_RESEARCH_ENABLED` | `false` | Opt-in background research loop |
+| `SCHEDULED_RESEARCH_TICKERS` | `MSFT,AAPL,NVDA` | Comma-separated tickers for scheduled runs |
+| `SCHEDULED_RESEARCH_INTERVAL_MINUTES` | `60` | Minutes between scheduled runs |
+| `SCHEDULED_RESEARCH_EXECUTE` | `false` | Also execute qualifying scheduled signals in paper trading |
 
 Yahoo Finance does not require a TradeMind API key. `OPENAI_API_KEY` is optional and is used only to narrate computed research evidence. It is never required to calculate indicators or execute simulated paper trades.
 
@@ -179,6 +199,67 @@ Response shape:
 }
 ```
 
+### Ticker symbol catalog
+
+```text
+GET  /api/v1/symbols?q=micro&limit=500
+POST /api/v1/symbols/sync
+```
+
+The frontend no longer asks users to type a symbol. The API seeds a bundled catalog of 255 liquid US stocks and ETFs into the `stocks` table on first use, and every ticker fetched later from Yahoo Finance automatically joins the same list. `POST /symbols/sync` is idempotent and returns the number of inserted rows.
+
+### Backtesting and optimization
+
+```text
+GET /api/v1/backtests/{ticker}?period=1y&interval=1d&strategy=consensus
+GET /api/v1/backtests/{ticker}/optimize?method=moving_average&top_n=10
+```
+
+The event-driven backtester evaluates causal indicator values only, fills at the bar close or at the crossed stop/target level, and returns equity, drawdown, Sharpe, win rate, profit factor, exposure, and every completed trade. The optimizer grid-searches moving-average or RSI parameters and ranks candidates by total return with drawdown reported.
+
+### Portfolios, correlation, and rebalancing
+
+```text
+GET  /api/v1/portfolios
+POST /api/v1/portfolios
+GET  /api/v1/portfolios/{name}/correlations?tickers=MSFT,AAPL,NVDA
+GET  /api/v1/portfolios/{name}/risk-parity?tickers=MSFT,AAPL,NVDA
+POST /api/v1/portfolios/{name}/rebalance
+```
+
+Named portfolios have independent cash, positions, and orders. The rebalance endpoint accepts `equal`, `risk_parity`, or `custom` target weights, builds a whole-share plan, and optionally executes it in the paper broker.
+
+### Alerts
+
+```text
+GET  /api/v1/alerts?limit=100&acknowledged=false
+POST /api/v1/alerts/{alert_id}/acknowledge
+```
+
+Alerts are always persisted and may optionally be delivered as JSON to `ALERT_WEBHOOK_URL`. Webhook failures are logged and never block a trade.
+
+### Explainability agents
+
+```text
+GET  /api/v1/agents/rationale/{ticker}
+GET  /api/v1/agents/debate/{ticker}
+POST /api/v1/agents/news/sentiment
+GET  /api/v1/agents/news/{ticker}/sentiment
+GET  /api/v1/agents/fundamentals/{ticker}
+GET  /api/v1/agents/deep-research/{ticker}
+```
+
+Rationale and debate output preserve the deterministic signal. News sentiment uses an explicit finance lexicon (optionally narrated by an LLM); the fundamental checklist scores only present metrics and reports missing ones. `deep-research` combines the report, rationale, and debate, with independent optional news/fundamental sections.
+
+### WebSocket streams
+
+```text
+WS /api/v1/ws/market-data?tickers=MSFT,AAPL&interval_seconds=5
+WS /api/v1/ws/positions?portfolio=default&monitor=false&interval_seconds=10
+```
+
+Each tick is produced from a short-lived database session. The position stream can monitor protective stops on every tick. When `API_KEY` is configured, pass it as `?api_key=...` or an `x-api-key` header. The Streamlit live-feed widgets automatically forward the configured API key.
+
 ### Research and trading agents
 
 ```text
@@ -189,11 +270,11 @@ GET  /api/v1/paper-trading/orders
 POST /api/v1/paper-trading/monitor
 ```
 
-Research refreshes market history, validates it, calculates deterministic technical indicators, and evaluates the configured strategy set. The response includes the signal, indicator values, strategy votes, proposed entry/stop/target levels, and a short explanation. An optional model can narrate this evidence; it cannot alter the calculations or signal. Insufficient history produces an `INSUFFICIENT_DATA` result.
+Research refreshes market history, validates it, calculates deterministic technical indicators, and evaluates six strategies: moving-average crossover, RSI mean reversion, MACD momentum, trend following, Bollinger Bands, and volume-weighted price/participation. The response includes the signal, indicator values, strategy votes, proposed entry/stop/target levels, and a short explanation. An optional model can narrate this evidence; it cannot alter the calculations or signal. Insufficient history produces an `INSUFFICIENT_DATA` result.
 
-Trading accepts the latest research report and places only simulated orders. New buy orders require a stop price and are checked against per-trade risk, position size, total exposure, daily realized loss, and open-position limits. The default simulated account starts with `$100,000`; configure paper limits with the environment variables above. The monitor refreshes open tickers and checks stored bars against stop-loss and take-profit levels.
+Trading accepts the latest research report and places only simulated orders. New buy orders require a stop price and are checked against per-trade risk, position size, total exposure, daily realized loss, open-position limits, and pairwise correlation with existing holdings. Pass `?portfolio=<name>` to any paper-trading route to work with a named account; omitting it uses `default`. The monitor refreshes open tickers and checks stored bars against stop-loss and take-profit levels.
 
-Paper fills use the supplied reference price and currently do not model fees, spread, slippage, partial fills, or intraday stop ordering. Sell signals close the full simulated position. The API has no authentication yet and is intended for local development.
+Paper fills use the supplied reference price and currently do not model fees, spread, slippage, partial fills, or intraday stop ordering. Sell signals close the full simulated position unless an explicit quantity is supplied by a rebalance plan. WebSocket streams enforce `API_KEY` when it is configured (pass `?api_key=...` or an `x-api-key` header); HTTP routes rely on rate limiting and request sanitization.
 
 ### Error responses
 
@@ -222,15 +303,20 @@ Validation errors include structured issues with `ticker`, `timestamp`, `severit
 ```text
 app/
   api/          FastAPI routes, dependencies, and response schemas
-  agents/       Research and paper trading workflows
+  agents/       Research, trading, rationale, debate, news, and fundamentals
+  alerts/       Persisted alert service and optional webhook delivery
   analysis/     Deterministic technical indicators
+  backtesting/  Event-driven engine and parameter optimizer
   database/     SQLAlchemy models, repositories, and session factory
-  execution/    Paper broker and order persistence
-  market_data/  Provider contract, Yahoo provider, validation, and workflow service
-  risk/         Paper-trading limits and position sizing
-  strategies/   Deterministic signal strategies and consensus engine
+  execution/    Paper broker, portfolios, and order persistence
+  market_data/  Provider contract, Yahoo provider, validation, service, symbols
+  portfolio/    Correlation, risk parity, and rebalance planning
+  risk/         Paper-trading limits, position sizing, and correlation guard
+  scheduler/    Opt-in scheduled research runner
+  strategies/   Six deterministic strategies and consensus engine
   config.py     pydantic-settings configuration
   main.py       FastAPI application entry point
+frontend/       Streamlit dashboard (Market Data, Research, Trading, Risk, History, Backtest)
 migrations/     Alembic environment and versioned schema changes
 tests/          Offline unit and API tests
 ```
@@ -266,8 +352,13 @@ Current test coverage includes:
 - Service persistence and duplicate-bar updates
 - Latest-bar handling
 - API route shapes, OpenAPI paths, and error mapping
-- Technical indicators, strategy consensus, research orchestration, and optional narration
-- Paper portfolio persistence, idempotent orders, risk rejection, position accounting, and protective exits
+- Causal indicators, six strategies, consensus, and optional narration
+- Paper portfolio persistence, named portfolios, idempotent orders, risk rejection, position accounting, and protective exits
+- Backtest determinism, equity accounting, trade records, and optimizer ranking
+- Correlation matrices, risk parity, and rebalance planning
+- Alert persistence, acknowledgment, webhook failure isolation, and API responses
+- Rationale, debate, news lexicon, fundamental checklist, and structured JSON parsing
+- WebSocket helper parsing and opt-in scheduled-research configuration
 - Research, execution, portfolio, order, and monitoring API responses
 
 ## Docker Compose
@@ -278,16 +369,16 @@ Development with source mounts and Uvicorn reload:
 
 ```bash
 copy .env.example .env
-docker compose -f compose.yaml -f compose.dev.yaml up --build
+docker compose -f docker-compose.yml -f compose.dev.yaml up --build
 ```
 
 Production-style background stack:
 
 ```bash
-docker compose -f compose.yaml -f compose.prod.yaml up --build -d
+docker compose -f docker-compose.yml -f compose.prod.yaml up --build -d
 ```
 
-Set a strong `DB_PASSWORD` in `.env` before using the production override. The API is available at `http://localhost:8000/docs` unless `APP_PORT` is changed in `.env`.
+Set a strong `DB_PASSWORD` in `.env` before using the production override. The API is available at `http://localhost:8000/docs` and the dashboard at `http://localhost:8501` unless the ports are changed in `.env`.
 
 Useful commands:
 
@@ -304,13 +395,13 @@ For an internet-facing deployment, terminate TLS at a reverse proxy and do not e
 
 ## Roadmap
 
-Planned supporting work, in priority order:
+Completed: structured logging and request IDs, rate limiting, symbol catalog and dropdowns, multi-portfolio management, backtesting, WebSockets, alerts, and optional LLM explainability.
 
-1. Structured logging, request IDs, and audit logging
-2. Authentication, authorization, request validation, and rate limiting
-3. Skills registry with permissions and execution metrics
-4. Fundamental data and broader quantitative analysis
-5. Frontend dashboard backed by the real API contracts
+Planned next:
+1. HTTP API-key dependency on every mutating route, with role-based permissions
+2. Live brokerage integration behind an explicit execution adapter
+3. Richer news/fundamental providers and portfolio-level scheduled rebalancing
+4. Audit logging and production deployment hardening
 
 ## Release v1
 

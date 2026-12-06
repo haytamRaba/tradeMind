@@ -4,10 +4,13 @@
 
 TradeMind is a FastAPI-based trading agent platform with:
 - **Market Data Service**: Fetches, validates, and persists OHLCV data from Yahoo Finance
-- **Research Agent**: Analyzes market data using 4 technical strategies (MA Crossover, RSI Mean Reversion, MACD Momentum, Trend Following)
+- **Research Agent**: Analyzes market data using 6 technical strategies (MA Crossover, RSI Mean Reversion, MACD Momentum, Trend Following, Bollinger Bands, Volume-Weighted)
 - **Trading Agent**: Executes paper trades with deterministic risk validation
-- **Risk Engine**: Position sizing, daily loss limits, max positions, exposure caps
-- **Paper Trading**: Simulated broker with idempotent orders and protective stop monitoring
+- **Risk Engine**: Position sizing, daily loss limits, max positions, exposure caps, correlation limits
+- **Paper Trading**: Multi-portfolio simulated broker with idempotent orders and protective stop monitoring
+- **Backtesting**: Event-driven strategy simulation and grid-search parameter optimization
+- **Explainability**: Optional structured LLM rationale, bull/bear/risk debate, news sentiment, and fundamental checklist
+- **Streamlit Dashboard**: Ticker dropdowns, charts, backtest visualizer, alerts, and WebSocket live feeds
 
 ## Architecture
 
@@ -24,20 +27,23 @@ TradeMind is a FastAPI-based trading agent platform with:
 └─────────────────┘     └─────────────────┘     └─────────────────┘
 ```
 
-## Current State (Phase 1 Complete)
+## Current State (Phases 1–4 Complete)
 
 ✅ **Completed Components:**
-- FastAPI app with market data & agent endpoints
+- FastAPI app with market data, agent, backtest, portfolio, alert, and WebSocket routes
 - Yahoo Finance provider with validation
 - SQLite/PostgreSQL dual-dialect repositories (idempotent upserts)
-- 4 technical strategies + consensus engine
+- 6 technical strategies + consensus engine
 - Research agent with deterministic + OpenAI narration
-- Trading agent with paper broker
-- Risk validator + position sizer
-- 34 passing tests (unit + API)
-- Alembic migrations for market data + paper trading
+- Trading agent with multi-portfolio paper broker
+- Risk validator + position sizer + correlation guard
+- Event-driven backtester and parameter optimizer
+- Symbol catalog with persisted ticker selectors
+- Optional rationale, debate, news-sentiment, and fundamental agents
+- 83 passing tests (unit + API + integration)
+- Alembic migrations for market data, paper trading, indexes, and alerts
 
-## Phase 2: Agent Pipeline Enhancement (In Progress)
+## Phase 2: Agent Pipeline Enhancement (Complete)
 
 ### 2.1 Runnable CLI Demo Script
 - [x] Create `scripts/run_agent_pipeline.py` using SQLite in-memory
@@ -59,7 +65,7 @@ TradeMind is a FastAPI-based trading agent platform with:
 
 ### 3.1 Database & Migrations
 - [x] Verify Alembic migrations work with PostgreSQL
-- [ ] Add indexes for common query patterns
+- [x] Add indexes for common query patterns
 - [x] Add connection pooling configuration
 
 ### 3.2 Error Handling & Observability
@@ -83,28 +89,28 @@ TradeMind is a FastAPI-based trading agent platform with:
 ## Phase 4: Advanced Features
 
 ### 4.1 Strategy Expansion
-- [ ] Add Bollinger Bands strategy
-- [ ] Add Volume-Weighted strategies
-- [ ] Strategy backtesting framework
-- [ ] Strategy parameter optimization
+- [x] Add Bollinger Bands strategy
+- [x] Add Volume-Weighted strategies
+- [x] Strategy backtesting framework
+- [x] Strategy parameter optimization
 
 ### 4.2 Portfolio Management
-- [ ] Multi-portfolio support
-- [ ] Portfolio rebalancing agent
-- [ ] Risk parity allocation
-- [ ] Correlation-based position limits
+- [x] Multi-portfolio support
+- [x] Portfolio rebalancing agent
+- [x] Risk parity allocation
+- [x] Correlation-based position limits
 
 ### 4.3 Real-time & Streaming
-- [ ] WebSocket market data feed
-- [ ] Real-time position monitoring
-- [ ] Alert system (email/Slack/Discord)
-- [ ] Scheduled research runs (cron/APScheduler)
+- [x] WebSocket market data feed
+- [x] Real-time position monitoring
+- [x] Alert system (persisted history + generic JSON webhook for Slack/Discord)
+- [x] Scheduled research runs (opt-in background runner)
 
 ### 4.4 LLM Integration
-- [ ] Structured output parsing for trade rationale
-- [ ] Multi-agent debate for consensus
-- [ ] News sentiment integration
-- [ ] Fundamental analysis agent
+- [x] Structured output parsing for trade rationale
+- [x] Multi-agent debate for consensus
+- [x] News sentiment integration
+- [x] Fundamental analysis agent
 
 ## Phase 5: Streamlit Frontend
 
@@ -119,8 +125,8 @@ TradeMind is a FastAPI-based trading agent platform with:
 - [x] Real-time chart updates (Plotly) with indicator overlays
 - [x] One-click research run with progress indicator
 - [x] Trade execution modal with risk preview (quantity, stop, target)
-- [ ] Historical backtest visualizer for strategies
-- [ ] WebSocket live price feed for watched tickers
+- [x] Historical backtest visualizer for strategies
+- [x] WebSocket live price feed for watched tickers
 
 ### 5.3 Architecture Integration
 - [x] Streamlit app calls FastAPI endpoints via httpx
@@ -139,10 +145,12 @@ tradeMind/
 │   │   ├── 2_🔬_Research.py
 │   │   ├── 3_📈_Trading.py
 │   │   ├── 4_⚠️_Risk.py
-│   │   └── 5_📜_History.py
+│   │   ├── 5_📜_History.py
+│   │   └── 6_🧪_Backtest.py
 │   ├── components/
 │   │   ├── charts.py            # Plotly chart components
 │   │   ├── forms.py             # Reusable form components
+│   │   ├── live_feed.py         # WebSocket HTML/JS widgets
 │   │   └── metrics.py           # KPI cards, progress bars
 │   ├── services/
 │   │   ├── api_client.py        # httpx client for FastAPI
@@ -164,15 +172,23 @@ tradeMind/
 │   ├── agents/
 │   │   ├── research_agent/     # Research pipeline
 │   │   ├── trading_agent/      # Paper trading execution
-│   │   └── shared/             # LLM narrator
+│   │   ├── debate/             # Bull/bear/risk debate
+│   │   ├── news/               # Deterministic news sentiment
+│   │   ├── fundamental/        # Fundamental checklist agent
+│   │   ├── rationale/          # Structured trade rationale
+│   │   └── shared/             # LLM narrator + structured parsing
+│   ├── alerts/                 # Alert persistence and webhooks
 │   ├── analysis/               # Technical indicators
 │   ├── api/                    # FastAPI routes & schemas
+│   ├── backtesting/            # Event-driven engine + optimizer
 │   ├── config.py               # Pydantic settings
 │   ├── database/               # Models, repositories, session
 │   ├── execution/              # Paper broker, order repos
-│   ├── market_data/            # Provider, validation, service
+│   ├── market_data/            # Provider, validation, service, symbol catalog
+│   ├── portfolio/              # Correlation, risk parity, rebalancing
 │   ├── risk/                   # Limits, sizing, validator
-│   └── strategies/             # 4 strategies + engine
+│   ├── scheduler/              # Opt-in scheduled research runner
+│   └── strategies/             # 6 strategies + engine
 ├── frontend/                    # Streamlit app (NEW)
 │   ├── app.py                   # Main entry point
 │   ├── pages/                   # Multi-page dashboard
@@ -195,21 +211,22 @@ tradeMind/
 | Idempotent upserts (ON CONFLICT) | Safe re-fetch, no duplicates |
 | Deterministic research first | Reproducible, testable, no API costs |
 | Whole-share position sizing | Realistic paper trading |
-| Consensus voting (2/4 strategies) | Reduces false signals |
+| Consensus voting (2/6 strategies) | Reduces false signals |
 | Idempotency keys on all orders | Safe retry, exactly-once semantics |
 
 ## Next Steps (Priority Order)
 
 1. **Create runnable demo script** (`scripts/run_agent_pipeline.py`) ✅
-2. **Enhance tests** with integration coverage
+2. **Enhance tests** with integration coverage ✅
 3. **Run pipeline** and save output to `actions_demo.txt` ✅
-4. **Add Docker** support for local development (docker-compose.yml)
-5. **Set up CI/CD** with GitHub Actions
-6. **Document API** with OpenAPI/Swagger improvements
-7. **Build Streamlit frontend** (Phase 5) - Market Data, Research, Trading, Risk dashboards ✅
-8. **Add remaining frontend components** - forms.py, metrics.py
-9. **Add docker-compose.yml** with streamlit service
-10. **Install streamlit/plotly** in venv and test integration
+4. **Add Docker** support for local development (docker-compose.yml) ✅
+5. **Set up CI/CD** with GitHub Actions ✅
+6. **Document API** with OpenAPI/Swagger improvements ✅
+7. **Build Streamlit frontend** (Phase 5) - Market Data, Research, Trading, Risk, History, Backtest dashboards ✅
+8. **Add remaining frontend components** - forms.py, metrics.py, live_feed.py ✅
+9. **Add docker-compose.yml** with streamlit service ✅
+10. **Install streamlit/plotly** in venv and test integration ✅
+11. **Optional next iteration**: live brokerage integration, richer news providers, and portfolio-level scheduled rebalancing.
 
 ## Commands Reference
 

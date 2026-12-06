@@ -85,6 +85,30 @@ class Settings(BaseSettings):
     max_portfolio_exposure_pct: float = Field(default=0.50, validation_alias="MAX_PORTFOLIO_EXPOSURE_PCT")
     max_daily_loss_pct: float = Field(default=0.05, validation_alias="MAX_DAILY_LOSS_PCT")
     max_open_positions: int = Field(default=10, validation_alias="MAX_OPEN_POSITIONS")
+    max_correlation: float = Field(default=0.85, validation_alias="MAX_CORRELATION")
+
+    # --------------------------------------------------------------- Symbols
+    symbol_catalog_autoseed: bool = Field(
+        default=True, validation_alias="SYMBOL_CATALOG_AUTOSEED"
+    )
+
+    # ---------------------------------------------------------------- Alerts
+    alerts_enabled: bool = Field(default=True, validation_alias="ALERTS_ENABLED")
+    alert_webhook_url: str | None = Field(default=None, validation_alias="ALERT_WEBHOOK_URL")
+
+    # ------------------------------------------------------- Scheduled tasks
+    scheduled_research_enabled: bool = Field(
+        default=False, validation_alias="SCHEDULED_RESEARCH_ENABLED"
+    )
+    scheduled_research_tickers: str = Field(
+        default="MSFT,AAPL,NVDA", validation_alias="SCHEDULED_RESEARCH_TICKERS"
+    )
+    scheduled_research_interval_minutes: int = Field(
+        default=60, validation_alias="SCHEDULED_RESEARCH_INTERVAL_MINUTES"
+    )
+    scheduled_research_execute: bool = Field(
+        default=False, validation_alias="SCHEDULED_RESEARCH_EXECUTE"
+    )
 
     @property
     def database_url(self) -> str:
@@ -126,6 +150,7 @@ class Settings(BaseSettings):
         "max_position_pct",
         "max_portfolio_exposure_pct",
         "max_daily_loss_pct",
+        "max_correlation",
     )
     @classmethod
     def _validate_positive_risk_settings(cls, value: float) -> float:
@@ -139,6 +164,25 @@ class Settings(BaseSettings):
         if value < 1:
             raise ValueError("max_open_positions must be at least one")
         return value
+
+    @field_validator("scheduled_research_interval_minutes")
+    @classmethod
+    def _validate_schedule_interval(cls, value: int) -> int:
+        if value < 1:
+            raise ValueError("scheduled_research_interval_minutes must be at least one")
+        return value
+
+    @property
+    def scheduled_research_ticker_list(self) -> list[str]:
+        """Return the configured scheduled tickers as normalized symbols."""
+        seen: set[str] = set()
+        tickers: list[str] = []
+        for raw in self.scheduled_research_tickers.split(","):
+            symbol = raw.strip().upper()
+            if symbol and symbol not in seen:
+                seen.add(symbol)
+                tickers.append(symbol)
+        return tickers
 
     # ------------------------------------------------------------- metadata
     project_name: str = Field(default="TradeMind", validation_alias="PROJECT_NAME")
