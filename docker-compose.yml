@@ -1,5 +1,3 @@
-version: "3.9"
-
 services:
   # PostgreSQL database
   postgres:
@@ -28,14 +26,20 @@ services:
       dockerfile: Dockerfile
     container_name: trademind-api
     environment:
-      DATABASE_URL: postgresql+psycopg://trademind:trademind@postgres:5432/trademind
-      ENVIRONMENT: development
+      DATABASE_URL: postgresql+psycopg2://trademind:trademind@postgres:5432/trademind
+      APP_ENV: development
       LOG_LEVEL: INFO
     ports:
       - "8000:8000"
     depends_on:
       postgres:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
     volumes:
       - .:/app
     command: >
@@ -56,7 +60,14 @@ services:
     ports:
       - "8501:8501"
     depends_on:
-      - api
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8501/_stcore/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
     volumes:
       - ./frontend:/app/frontend
     command: streamlit run frontend/app.py --server.port=8501 --server.address=0.0.0.0
