@@ -112,7 +112,11 @@ export default function App() {
             {page === "alerts" && <Alerts onAlertsChanged={refreshGlobalMeta} />}
             {page === "telegram" && <Telegram portfolioName={activePortfolio} />}
             {page === "settings" && (
-              <Settings apiKey={apiKeyState} setApiKey={handleApiKeyChange} />
+              <Settings
+                apiKey={apiKeyState}
+                setApiKey={handleApiKeyChange}
+                onNavigate={(target) => setPage(target)}
+              />
             )}
           </Suspense>
         </main>
