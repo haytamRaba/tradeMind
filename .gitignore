@@ -42,5 +42,6 @@ instance/
 .flaskenv
 
 # Local project outputs
+graphify-out/
 *.db
 *.sqlite
