@@ -4,6 +4,7 @@ __pycache__/
 *$py.class
 .freebuff/
 .pytest_cache/
+node_modules/
 # Virtual environments
 .venv/
 venv/
@@ -42,5 +43,7 @@ instance/
 .flaskenv
 
 # Local project outputs
+graphify-out/
 *.db
 *.sqlite
+*.log

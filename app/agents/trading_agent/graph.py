@@ -22,7 +22,7 @@ class TradingAgent:
         self.market_data = market_data
 
     def execute(
-        self, report: ResearchReport, *, idempotency_key: str
+        self, report: ResearchReport, *, idempotency_key: str, portfolio: str = "default"
     ) -> dict[str, Any]:
         if report.signal != report.decision.signal:
             raise ValueError("Research signal does not match its strategy decision")
@@ -33,13 +33,14 @@ class TradingAgent:
             stop_loss=report.proposed_stop_loss,
             take_profit=report.proposed_take_profit,
             idempotency_key=idempotency_key,
+            portfolio=portfolio,
         )
 
-    def monitor_positions(self) -> dict[str, Any]:
-        portfolio = self.paper_trading.get_portfolio()
+    def monitor_positions(self, portfolio: str = "default") -> dict[str, Any]:
+        snapshot = self.paper_trading.get_portfolio(portfolio)
         refreshed = []
         errors = []
-        for position in portfolio["positions"]:
+        for position in snapshot["positions"]:
             ticker = position["ticker"]
             try:
                 self.market_data.fetch_latest_and_store(ticker)
@@ -47,12 +48,20 @@ class TradingAgent:
             except Exception as exc:
                 errors.append({"ticker": ticker, "message": str(exc)})
         exits = self.paper_trading.monitor_protective_levels(
-            skip_tickers={item["ticker"] for item in errors}
+            skip_tickers={item["ticker"] for item in errors}, portfolio=portfolio
         )
         return {"refreshed": refreshed, "errors": errors, "exits": exits}
 
-    def get_portfolio(self) -> dict[str, Any]:
-        return self.paper_trading.get_portfolio()
+    def get_portfolio(self, portfolio: str = "default") -> dict[str, Any]:
+        return self.paper_trading.get_portfolio(portfolio)
 
-    def get_orders(self, limit: int = 100) -> list[dict[str, Any]]:
-        return self.paper_trading.get_orders(limit)
+    def get_orders(self, limit: int = 100, portfolio: str = "default") -> list[dict[str, Any]]:
+        return self.paper_trading.get_orders(limit, portfolio=portfolio)
+
+    def list_portfolios(self) -> list[dict[str, Any]]:
+        return self.paper_trading.list_portfolios()
+
+    def create_portfolio(
+        self, name: str, starting_cash: float | None = None
+    ) -> dict[str, Any]:
+        return self.paper_trading.create_portfolio(name, starting_cash)

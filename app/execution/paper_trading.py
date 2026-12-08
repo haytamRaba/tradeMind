@@ -8,11 +8,13 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
+from app.alerts.service import AlertService
 from app.config import Settings, get_settings
 from app.database.models import PaperOrder, PaperPosition, Stock
 from app.database.repositories import HistoricalPriceRepository, StockRepository
 from app.execution.broker_interface import BrokerFill, BrokerInterface
 from app.execution.repositories import PaperOrderRepository, PaperPortfolioRepository
+from app.portfolio.correlation import max_pairwise_correlation
 from app.risk.limits import RiskLimits
 from app.risk.position_sizing import PositionSizer
 from app.risk.risk_validator import RiskRejected, RiskValidator
@@ -50,6 +52,7 @@ class PaperTradingService:
         self.prices = HistoricalPriceRepository(session)
         self.broker = broker or PaperBroker()
         self.risk = RiskValidator(RiskLimits.from_settings(self.settings), PositionSizer())
+        self.alerts = AlertService(session, settings=self.settings)
 
     def execute(
         self,
@@ -60,6 +63,8 @@ class PaperTradingService:
         stop_loss: float | None,
         take_profit: float | None,
         idempotency_key: str,
+        portfolio: str = "default",
+        quantity: Decimal | None = None,
     ) -> dict[str, Any]:
         symbol = ticker.strip().upper()
         side = signal.value
@@ -83,7 +88,9 @@ class PaperTradingService:
         if price <= 0:
             raise ValueError("Entry price must be positive")
 
-        account = self.portfolios.get_default(Decimal(str(self.settings.paper_initial_cash)))
+        account = self.portfolios.get_or_create(
+            portfolio, Decimal(str(self.settings.paper_initial_cash))
+        )
         stock = self.stocks.get_by_symbol(symbol)
         if stock is None:
             raise ValueError(f"No stored market data exists for '{symbol}'")
@@ -107,6 +114,26 @@ class PaperTradingService:
         current_value = current_mark["market_value"] if current_mark else ZERO
 
         if side == TradeSignal.BUY.value:
+            if position is None and positions:
+                violation = self._correlation_violation(symbol, positions)
+                if violation is not None:
+                    reason = (
+                        f"Correlation limit: {symbol} is "
+                        f"{violation['correlation']:.2f} correlated with open "
+                        f"position {violation['ticker']} "
+                        f"(max {violation['threshold']:.2f})."
+                    )
+                    rejected = self._reject(
+                        account.id, stock.id, side, price, stop, target, idempotency_key, reason
+                    )
+                    self.alerts.create(
+                        severity="INFO",
+                        category="order_rejected",
+                        message=reason,
+                        ticker=symbol,
+                        payload={"rule": "correlation", **violation},
+                    )
+                    return self._serialize_order(rejected, symbol, account.cash)
             try:
                 quantity = self.risk.validate_buy(
                     equity=equity,
@@ -124,6 +151,13 @@ class PaperTradingService:
                 rejected = self._reject(
                     account.id, stock.id, side, price, stop, target, idempotency_key, str(exc)
                 )
+                self.alerts.create(
+                    severity="INFO",
+                    category="order_rejected",
+                    message=str(exc),
+                    ticker=symbol,
+                    payload={"side": side, "price": float(price)},
+                )
                 return self._serialize_order(rejected, symbol, account.cash)
         else:
             if position is None:
@@ -137,8 +171,17 @@ class PaperTradingService:
                     idempotency_key,
                     "There is no open position to close.",
                 )
+                self.alerts.create(
+                    severity="INFO",
+                    category="order_rejected",
+                    message="There is no open position to close.",
+                    ticker=symbol,
+                )
                 return self._serialize_order(rejected, symbol, account.cash)
-            quantity = Decimal(position.quantity)
+            requested = Decimal(quantity) if quantity is not None else Decimal(position.quantity)
+            if requested <= 0:
+                raise ValueError("Sell quantity must be positive")
+            quantity = min(requested, Decimal(position.quantity))
 
         fill = self.broker.execute_market_order(
             side=side, quantity=quantity, reference_price=price
@@ -176,9 +219,19 @@ class PaperTradingService:
             assert position is not None
             realized = (fill.price - Decimal(position.average_entry_price)) * fill.quantity
             account.cash += fill.quantity * fill.price - fill.fee
-            self.session.delete(position)
-            stored_stop = None
-            stored_target = None
+            remaining = Decimal(position.quantity) - fill.quantity
+            if remaining <= 0:
+                self.session.delete(position)
+                stored_stop = None
+                stored_target = None
+            else:
+                position.quantity = remaining
+                stored_stop = Decimal(position.stop_loss)
+                stored_target = (
+                    Decimal(position.take_profit)
+                    if position.take_profit is not None
+                    else None
+                )
 
         account.updated_at = datetime.now(timezone.utc)
         order = PaperOrder(
@@ -196,8 +249,10 @@ class PaperTradingService:
         self.orders.add(order)
         return self._serialize_order(order, symbol, account.cash)
 
-    def get_portfolio(self) -> dict[str, Any]:
-        account = self.portfolios.get_default(Decimal(str(self.settings.paper_initial_cash)))
+    def get_portfolio(self, portfolio: str = "default") -> dict[str, Any]:
+        account = self.portfolios.get_or_create(
+            portfolio, Decimal(str(self.settings.paper_initial_cash))
+        )
         positions = self.portfolios.positions(account.id)
         marks = self._position_marks(positions)
         exposure = sum((item["market_value"] for item in marks), ZERO)
@@ -213,8 +268,10 @@ class PaperTradingService:
             "positions": marks,
         }
 
-    def get_orders(self, limit: int = 100) -> list[dict[str, Any]]:
-        account = self.portfolios.get_default(Decimal(str(self.settings.paper_initial_cash)))
+    def get_orders(self, limit: int = 100, portfolio: str = "default") -> list[dict[str, Any]]:
+        account = self.portfolios.get_or_create(
+            portfolio, Decimal(str(self.settings.paper_initial_cash))
+        )
         rows = self.orders.list_recent(account.id, limit=limit)
         return [
             self._serialize_order(row, self._symbol_for_stock(row.stock_id), None)
@@ -222,10 +279,12 @@ class PaperTradingService:
         ]
 
     def monitor_protective_levels(
-        self, *, skip_tickers: set[str] | None = None
+        self, *, skip_tickers: set[str] | None = None, portfolio: str = "default"
     ) -> list[dict[str, Any]]:
         """Close positions when the most recent stored bar crosses a level."""
-        account = self.portfolios.get_default(Decimal(str(self.settings.paper_initial_cash)))
+        account = self.portfolios.get_or_create(
+            portfolio, Decimal(str(self.settings.paper_initial_cash))
+        )
         positions = self.portfolios.positions(account.id)
         exits = []
         skipped = {ticker.upper() for ticker in (skip_tickers or set())}
@@ -251,10 +310,67 @@ class PaperTradingService:
                 stop_loss=None,
                 take_profit=None,
                 idempotency_key=f"protect-{position.id}-{timestamp}"[:64],
+                portfolio=portfolio,
             )
             result["message"] = reason
+            severity = "WARNING" if "stop" in reason.lower() else "INFO"
+            self.alerts.create(
+                severity=severity,
+                category="protective_exit",
+                message=reason,
+                ticker=stock.symbol,
+                payload=result,
+            )
             exits.append(result)
         return exits
+
+    def list_portfolios(self) -> list[dict[str, Any]]:
+        """Return lightweight summaries for every named paper portfolio."""
+        summaries = []
+        for account in self.portfolios.list_all():
+            snapshot = self.get_portfolio(account.name)
+            summaries.append(
+                {
+                    "name": account.name,
+                    "starting_cash": snapshot["starting_cash"],
+                    "cash": snapshot["cash"],
+                    "equity": snapshot["equity"],
+                    "market_exposure": snapshot["market_exposure"],
+                    "positions": len(snapshot["positions"]),
+                }
+            )
+        return summaries
+
+    def create_portfolio(
+        self, name: str, starting_cash: float | None = None
+    ) -> dict[str, Any]:
+        """Create a named paper portfolio with its own cash and positions."""
+        cash = Decimal(str(starting_cash or self.settings.paper_initial_cash))
+        account = self.portfolios.create(name, cash)
+        return self.get_portfolio(account.name)
+
+    def _correlation_violation(
+        self, symbol: str, positions: list[tuple[PaperPosition, Any]]
+    ) -> dict[str, Any] | None:
+        """Reject a new BUY when it is too correlated with an open position."""
+        existing = [stock.symbol for _, stock in positions]
+        if not existing:
+            return None
+        bars_by_ticker = {
+            ticker: self._correlation_bars(ticker) for ticker in [*existing, symbol]
+        }
+        return max_pairwise_correlation(
+            symbol,
+            existing,
+            bars_by_ticker,
+            threshold=self.risk.limits.max_correlation,
+        )
+
+    def _correlation_bars(self, ticker: str) -> list[dict[str, Any]]:
+        return [
+            {"timestamp": row.timestamp.isoformat(), "close": row.close}
+            for row in self.prices.get_for_symbol(ticker)
+        ]
 
     def _position_marks(
         self,

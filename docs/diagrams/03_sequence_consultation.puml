@@ -1,0 +1,17 @@
+@startuml
+title Consultation d'une décision (figure 3.5)
+autonumber
+
+actor Trader
+participant UI
+participant API
+database DB
+
+Trader -> UI : ouvre une décision
+UI -> API : GET /decisions/{id} avec JWT
+API -> API : vérifie le jeton et le rôle
+API -> DB : cycle, messages, proposition, verdict, ordres
+DB --> API : données
+API --> UI : JSON
+UI --> Trader : débat, verdict de risque, ordre associé
+@enduml

@@ -62,8 +62,22 @@ class Settings(BaseSettings):
     db_port: int = Field(default=5432, validation_alias="DB_PORT")
     database_url_override: str | None = Field(default=None, validation_alias="DATABASE_URL")
 
+    # Connection pool settings
+    db_pool_size: int = Field(default=5, validation_alias="DB_POOL_SIZE")
+    db_max_overflow: int = Field(default=10, validation_alias="DB_MAX_OVERFLOW")
+    db_pool_timeout: int = Field(default=30, validation_alias="DB_POOL_TIMEOUT")
+    db_pool_recycle: int = Field(default=3600, validation_alias="DB_POOL_RECYCLE")
+
+    # Rate limiting
+    rate_limit_default: int = Field(default=60, validation_alias="RATE_LIMIT_DEFAULT")
+    rate_limit_market_data: int = Field(default=30, validation_alias="RATE_LIMIT_MARKET_DATA")
+    rate_limit_agents: int = Field(default=10, validation_alias="RATE_LIMIT_AGENTS")
+
     openai_api_key: SecretStr | None = Field(default=None, validation_alias="OPENAI_API_KEY")
     openai_model: str = Field(default="gpt-6.2-sol", validation_alias="OPENAI_MODEL")
+
+    # API Key for authentication
+    api_key: SecretStr | None = Field(default=None, validation_alias="API_KEY")
 
     paper_initial_cash: float = Field(default=100_000, validation_alias="PAPER_INITIAL_CASH")
     max_risk_per_trade_pct: float = Field(default=0.01, validation_alias="MAX_RISK_PER_TRADE_PCT")
@@ -71,6 +85,34 @@ class Settings(BaseSettings):
     max_portfolio_exposure_pct: float = Field(default=0.50, validation_alias="MAX_PORTFOLIO_EXPOSURE_PCT")
     max_daily_loss_pct: float = Field(default=0.05, validation_alias="MAX_DAILY_LOSS_PCT")
     max_open_positions: int = Field(default=10, validation_alias="MAX_OPEN_POSITIONS")
+    max_correlation: float = Field(default=0.85, validation_alias="MAX_CORRELATION")
+
+    # --------------------------------------------------------------- Symbols
+    symbol_catalog_autoseed: bool = Field(
+        default=True, validation_alias="SYMBOL_CATALOG_AUTOSEED"
+    )
+
+    # ---------------------------------------------------------------- Alerts
+    alerts_enabled: bool = Field(default=True, validation_alias="ALERTS_ENABLED")
+    alert_webhook_url: str | None = Field(default=None, validation_alias="ALERT_WEBHOOK_URL")
+
+    # --------------------------------------------------------------- Telegram
+    telegram_bot_token: str | None = Field(default=None, validation_alias="TELEGRAM_BOT_TOKEN")
+    telegram_chat_id: str | None = Field(default=None, validation_alias="TELEGRAM_CHAT_ID")
+
+    # ------------------------------------------------------- Scheduled tasks
+    scheduled_research_enabled: bool = Field(
+        default=False, validation_alias="SCHEDULED_RESEARCH_ENABLED"
+    )
+    scheduled_research_tickers: str = Field(
+        default="MSFT,AAPL,NVDA", validation_alias="SCHEDULED_RESEARCH_TICKERS"
+    )
+    scheduled_research_interval_minutes: int = Field(
+        default=60, validation_alias="SCHEDULED_RESEARCH_INTERVAL_MINUTES"
+    )
+    scheduled_research_execute: bool = Field(
+        default=False, validation_alias="SCHEDULED_RESEARCH_EXECUTE"
+    )
 
     @property
     def database_url(self) -> str:
@@ -112,6 +154,7 @@ class Settings(BaseSettings):
         "max_position_pct",
         "max_portfolio_exposure_pct",
         "max_daily_loss_pct",
+        "max_correlation",
     )
     @classmethod
     def _validate_positive_risk_settings(cls, value: float) -> float:
@@ -125,6 +168,35 @@ class Settings(BaseSettings):
         if value < 1:
             raise ValueError("max_open_positions must be at least one")
         return value
+
+    @field_validator("scheduled_research_interval_minutes")
+    @classmethod
+    def _validate_schedule_interval(cls, value: int) -> int:
+        if value < 1:
+            raise ValueError("scheduled_research_interval_minutes must be at least one")
+        return value
+
+    @property
+    def scheduled_research_ticker_list(self) -> list[str]:
+        """Return the configured scheduled tickers as normalized symbols."""
+        seen: set[str] = set()
+        tickers: list[str] = []
+        for raw in self.scheduled_research_tickers.split(","):
+            symbol = raw.strip().upper()
+            if symbol and symbol not in seen:
+                seen.add(symbol)
+                tickers.append(symbol)
+        return tickers
+
+    # ------------------------------------------------------------- API / CORS
+    cors_origins: str = Field(
+        default="http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,http://127.0.0.1:4173,http://localhost:3000",
+        validation_alias="CORS_ORIGINS",
+    )
+
+    @property
+    def cors_origin_list(self) -> list[str]:
+        return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
 
     # ------------------------------------------------------------- metadata
     project_name: str = Field(default="TradeMind", validation_alias="PROJECT_NAME")

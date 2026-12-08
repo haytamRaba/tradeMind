@@ -12,9 +12,9 @@ from decimal import Decimal
 
 from typing import Any
 
-from sqlalchemy import CheckConstraint, ForeignKey, MetaData, UniqueConstraint
+from sqlalchemy import CheckConstraint, ForeignKey, Index, MetaData, UniqueConstraint
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column as mc
-from sqlalchemy.types import BigInteger, DateTime, Float, Integer, Numeric, String, Text, TypeDecorator
+from sqlalchemy.types import BigInteger, Boolean, DateTime, Float, Integer, Numeric, String, Text, TypeDecorator
 
 # SQLAlchemy uses this naming convention when it creates constraints.
 
@@ -92,7 +92,13 @@ class Stock(Base):
 
 
 class HistoricalPrice(Base):
-    """A single OHLCV bar for a ticker, normalized to UTC."""
+    """A single OHLCV bar for a ticker, normalized to UTC.
+
+    Imports: app/database/repositories.py (HistoricalPriceRepository), tests/test_market_data.py
+    Exports: HistoricalPrice ORM model
+    Data schema: OHLCV bars with stock_id, timestamp, open, high, low, close, volume, source
+    User instruction: complete all phases in plan.md (add indexes for common query patterns)
+    """
 
     __tablename__ = "historical_prices"
 
@@ -126,6 +132,9 @@ class HistoricalPrice(Base):
             name="valid_ohlc_range",
         ),
         CheckConstraint("volume >= 0", name="non_negative_volume"),
+        # Explicit composite index for the common "latest bars for a stock" query.
+        # PostgreSQL can scan it backward for ORDER BY timestamp DESC.
+        Index("ix_historical_prices_stock_timestamp", "stock_id", "timestamp"),
     )
 
     def __repr__(self) -> str:  # pragma: no cover - debugging helper
@@ -210,4 +219,70 @@ class PaperOrder(Base):
             "status = 'REJECTED' OR side = 'SELL' OR stop_loss IS NOT NULL",
             name="paper_buy_requires_stop",
         ),
+        Index("ix_paper_orders_portfolio_created_at", "portfolio_id", "created_at"),
     )
+
+
+class Alert(Base):
+    """A persisted operational or trading alert for the dashboard."""
+
+    __tablename__ = "alerts"
+
+    id: Mapped[int] = mc(Integer, primary_key=True, autoincrement=True)
+    severity: Mapped[str] = mc(String(10), nullable=False)
+    category: Mapped[str] = mc(String(32), nullable=False)
+    message: Mapped[str] = mc(Text, nullable=False)
+    ticker: Mapped[str | None] = mc(String(12), nullable=True)
+    payload: Mapped[str | None] = mc(Text, nullable=True)
+    acknowledged: Mapped[bool] = mc(Boolean, nullable=False, default=False)
+    created_at: Mapped[datetime] = mc(
+        DateTimeUTC(), index=True, default=lambda: datetime.now(timezone.utc), nullable=False
+    )
+
+    __table_args__ = (
+        CheckConstraint(
+            "severity IN ('INFO', 'WARNING', 'CRITICAL')",
+            name="valid_alert_severity",
+        ),
+        Index("ix_alerts_acknowledged_created_at", "acknowledged", "created_at"),
+    )
+
+    def __repr__(self) -> str:  # pragma: no cover - debugging helper
+        return f"<Alert(severity={self.severity!r}, category={self.category!r})>"
+
+
+class AnalysisSignal(Base):
+    """A single method's buy/hold/sell signal for a ticker at a point in time.
+
+    One row per (stock, method, generated_at). The ensemble aggregator writes a
+    row per analysis method (technical, fundamental, sentiment, macro, ml,
+    order_flow) so the frontend can show how each method voted and the stored
+    signals power automatic execution + the daily Telegram report.
+    """
+
+    __tablename__ = "analysis_signals"
+
+    id: Mapped[int] = mc(Integer, primary_key=True, autoincrement=True)
+    stock_id: Mapped[int] = mc(
+        ForeignKey("stocks.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    ticker: Mapped[str] = mc(String(12), index=True, nullable=False)
+    method: Mapped[str] = mc(String(32), nullable=False, index=True)
+    signal: Mapped[str] = mc(String(8), nullable=False)  # BUY / HOLD / SELL
+    confidence: Mapped[float | None] = mc(Float, nullable=True)
+    price_at_signal: Mapped[float | None] = mc(Float, nullable=True)
+    generated_at: Mapped[datetime] = mc(
+        DateTimeUTC(), index=True, default=lambda: datetime.now(timezone.utc), nullable=False
+    )
+    payload: Mapped[str | None] = mc(Text, nullable=True)  # method-specific evidence (JSON)
+
+    __table_args__ = (
+        CheckConstraint("signal IN ('BUY', 'HOLD', 'SELL')", name="valid_analysis_signal"),
+        Index("ix_analysis_signals_ticker_generated_at", "ticker", "generated_at"),
+    )
+
+    def __repr__(self) -> str:  # pragma: no cover - debugging helper
+        return (
+            f"<AnalysisSignal(ticker={self.ticker!r}, method={self.method!r}, "
+            f"signal={self.signal!r})>"
+        )

@@ -13,6 +13,7 @@ class RiskLimits:
     max_portfolio_exposure: Decimal
     max_daily_loss: Decimal
     max_open_positions: int
+    max_correlation: float = 0.85
 
     @classmethod
     def from_settings(cls, settings: Settings) -> "RiskLimits":
@@ -22,4 +23,5 @@ class RiskLimits:
             max_portfolio_exposure=Decimal(str(settings.max_portfolio_exposure_pct)),
             max_daily_loss=Decimal(str(settings.max_daily_loss_pct)),
             max_open_positions=settings.max_open_positions,
+            max_correlation=settings.max_correlation,
         )

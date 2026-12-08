@@ -1,0 +1,108 @@
+@startuml
+title Diagramme de classes (figure 3.6)
+skinparam classAttributeIconSize 0
+
+class Instrument {
+  +symbol: str
+  +quote_ccy: str
+  +min_qty: Decimal
+}
+class Candle {
+  +ts: datetime
+  +open: Decimal
+  +high: Decimal
+  +low: Decimal
+  +close: Decimal
+  +volume: Decimal
+}
+class Strategy {
+  +name: str
+  +version: str
+  +config: dict
+}
+class DecisionCycle {
+  +candle_ts: datetime
+  +status: str
+}
+class AgentMessage {
+  +role: str
+  +response: dict
+  +valid: bool
+  +latency_ms: int
+}
+class TradeProposal {
+  +action: BUY|SELL|HOLD
+  +confidence: float
+  +size_fraction: float
+  +stop_loss: Decimal
+  +rationale: str
+}
+class RiskVerdict {
+  +approved: bool
+  +adjusted_size: float
+  +rules_triggered: list
+}
+class Order {
+  +client_order_id: str
+  +side: str
+  +qty: Decimal
+  +status: str
+}
+class Fill {
+  +qty: Decimal
+  +price: Decimal
+  +fee: Decimal
+}
+class Position {
+  +qty: Decimal
+  +avg_price: Decimal
+  +realized_pnl: Decimal
+}
+class Portfolio {
+  +cash: Decimal
+  +equity(): Decimal
+  +drawdown(): float
+}
+class RiskEngine {
+  +evaluate(proposal, portfolio): RiskVerdict
+}
+interface Broker {
+  +place_order(order)
+  +cancel(order_id)
+  +positions()
+  +balance()
+}
+class SimBroker
+class BinanceTestnetBroker
+interface LLMProvider {
+  +complete(messages, schema)
+}
+class LiteLLMProvider
+class BacktestRun {
+  +period: str
+  +metrics: dict
+  +seed: int
+}
+class User {
+  +email: str
+  +role: str
+}
+
+Instrument "1" -- "*" Candle
+Strategy "1" -- "*" DecisionCycle
+Instrument "1" -- "*" DecisionCycle
+DecisionCycle "1" -- "*" AgentMessage
+DecisionCycle "1" -- "1" TradeProposal
+TradeProposal "1" -- "1" RiskVerdict
+RiskVerdict "1" -- "*" Order
+Order "1" -- "*" Fill
+Instrument "1" -- "*" Position
+Portfolio o-- Position
+RiskEngine ..> TradeProposal
+RiskEngine ..> RiskVerdict
+Broker <|.. SimBroker
+Broker <|.. BinanceTestnetBroker
+LLMProvider <|.. LiteLLMProvider
+User "1" -- "*" BacktestRun
+Strategy "1" -- "*" BacktestRun
+@enduml

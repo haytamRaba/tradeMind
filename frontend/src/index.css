@@ -1,0 +1,345 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ── Design tokens ──
+   TradeMind visual identity: precision financial ledger.
+   Crisp paper canvas (#FFFFFF), slate ledger panels (#F8FAFC),
+   deep slate ink (#0F172A), hairline rules, IBM Plex Sans + Mono.
+───────────────────────────────────────────────────────────────────────────── */
+
+@layer base {
+  :root {
+    --paper: #ffffff;
+    --panel: #f8fafc;
+    --panel-hover: #f1f5f9;
+    --border: #e2e8f0;
+    --border-focus: #94a3b8;
+    --ink: #0f172a;
+    --ink-secondary: #475569;
+    --muted: #64748b;
+    --ring: #0f172a;
+
+    --buy: #059669;
+    --buy-soft: #ecfdf5;
+    --sell: #dc2626;
+    --sell-soft: #fef2f2;
+    --hold: #b45309;
+    --hold-soft: #fffbeb;
+
+    --radius-control: 6px;
+    --radius-panel: 4px;
+  }
+
+  *,
+  *::before,
+  *::after {
+    border-color: var(--border);
+    box-sizing: border-box;
+  }
+
+  html {
+    scroll-behavior: smooth;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    background-color: var(--paper);
+    color: var(--ink);
+    font-family: "IBM Plex Sans", ui-sans-serif, system-ui, -apple-system,
+      BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial,
+      sans-serif;
+    font-size: 13px;
+    line-height: 1.5;
+    margin: 0;
+    min-width: 0;
+    overflow-x: hidden;
+  }
+
+  a {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  .panel {
+    background-color: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-panel);
+  }
+
+  .panel-white {
+    background-color: var(--paper);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-panel);
+  }
+
+  .label {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    color: var(--ink-secondary);
+    text-transform: uppercase;
+    margin-bottom: 6px;
+    display: block;
+  }
+
+  .input {
+    width: 100%;
+    background-color: var(--paper);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-control);
+    padding: 7px 10px;
+    color: var(--ink);
+    font-size: 13px;
+    font-family: inherit;
+    outline: none;
+    transition: border-color 0.15s, box-shadow 0.15s;
+  }
+
+  .input::placeholder {
+    color: var(--muted);
+  }
+
+  .input:focus {
+    border-color: var(--border-focus);
+    box-shadow: 0 0 0 2px rgba(15, 23, 42, 0.08);
+  }
+
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    border-radius: var(--radius-control);
+    padding: 2px 8px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    border: 1px solid transparent;
+    white-space: nowrap;
+  }
+
+  .badge-buy {
+    background-color: var(--buy-soft);
+    border-color: rgba(5, 150, 105, 0.3);
+    color: var(--buy);
+  }
+
+  .badge-sell {
+    background-color: var(--sell-soft);
+    border-color: rgba(220, 38, 38, 0.3);
+    color: var(--sell);
+  }
+
+  .badge-hold {
+    background-color: var(--hold-soft);
+    border-color: rgba(180, 83, 9, 0.3);
+    color: var(--hold);
+  }
+
+  .badge-muted {
+    background-color: var(--panel);
+    border-color: var(--border);
+    color: var(--muted);
+  }
+
+  .table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+  }
+
+  .table th {
+    text-align: left;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--ink-secondary);
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    background-color: var(--panel);
+  }
+
+  .table td {
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border);
+    color: var(--ink);
+    vertical-align: middle;
+  }
+
+  .table tbody tr:last-child td {
+    border-bottom: none;
+  }
+
+  .table tbody tr:hover td {
+    background-color: var(--panel-hover);
+  }
+
+  .table-responsive {
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .kpi {
+    background-color: var(--paper);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-panel);
+    padding: 14px 16px;
+  }
+
+  .kpi-title {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--ink-secondary);
+    margin-bottom: 6px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  .kpi-value {
+    font-size: clamp(20px, 2.5vw, 24px);
+    font-weight: 700;
+    color: var(--ink);
+    font-variant-numeric: tabular-nums;
+    line-height: 1.2;
+    font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco,
+      Consolas, "Liberation Mono", "Courier New", monospace;
+  }
+
+  .kpi-sub {
+    margin-top: 4px;
+    font-size: 11px;
+    color: var(--muted);
+  }
+
+  .mono {
+    font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco,
+      Consolas, "Liberation Mono", "Courier New", monospace;
+  }
+
+  .switch {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .switch input {
+    appearance: none;
+    width: 40px;
+    height: 22px;
+    background-color: var(--border);
+    border-radius: 9999px;
+    position: relative;
+    outline: none;
+    cursor: pointer;
+    transition: background-color 0.2s;
+  }
+
+  .switch input:checked {
+    background-color: var(--buy);
+  }
+
+  .switch input::before {
+    content: "";
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 18px;
+    height: 18px;
+    background-color: #ffffff;
+    border-radius: 9999px;
+    transition: transform 0.2s;
+  }
+
+  .switch input:checked::before {
+    transform: translateX(18px);
+  }
+
+  .status-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 9999px;
+    background-color: var(--muted);
+    flex-shrink: 0;
+  }
+
+  .status-dot.live {
+    background-color: var(--buy);
+    animation: pulse 2s infinite;
+  }
+
+  .status-dot.offline {
+    background-color: var(--sell);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .status-dot.live {
+      animation: none;
+    }
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+
+  @keyframes pulse {
+    0%,
+    100% {
+      box-shadow: 0 0 0 0 rgba(5, 150, 105, 0.5);
+    }
+    50% {
+      box-shadow: 0 0 0 5px rgba(5, 150, 105, 0);
+    }
+  }
+
+  .h1 {
+    font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco,
+      Consolas, "Liberation Mono", "Courier New", monospace;
+    font-size: clamp(18px, 2.5vw, 22px);
+    font-weight: 600;
+    color: var(--ink);
+    letter-spacing: -0.01em;
+    line-height: 1.25;
+  }
+
+  .h2 {
+    font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco,
+      Consolas, "Liberation Mono", "Courier New", monospace;
+    font-size: clamp(14px, 2vw, 16px);
+    font-weight: 600;
+    color: var(--ink);
+    letter-spacing: 0.01em;
+    line-height: 1.3;
+  }
+
+  .h3 {
+    font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco,
+      Consolas, "Liberation Mono", "Courier New", monospace;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--ink-secondary);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    line-height: 1.3;
+  }
+}
+
+@layer utilities {
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
