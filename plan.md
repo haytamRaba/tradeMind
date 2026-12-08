@@ -17,7 +17,7 @@ TradeMind is a FastAPI-based trading agent platform with:
 ```
 ┌─────────────────┐     ┌─────────────────┐     ┌─────────────────┐
 │  Market Data    │────▶│  Research Agent │────▶│  Trading Agent  │
-│  (Yahoo Finance)│     │  (4 Strategies) │     │  (Paper Broker) │
+│  (Yahoo Finance)│     │  (6 Strategies) │     │  (Paper Broker) │
 └─────────────────┘     └─────────────────┘     └─────────────────┘
         │                       │                       │
         ▼                       ▼                       ▼
@@ -27,7 +27,7 @@ TradeMind is a FastAPI-based trading agent platform with:
 └─────────────────┘     └─────────────────┘     └─────────────────┘
 ```
 
-## Current State (Phases 1–4 Complete)
+## Current State (Phases 1–5 Complete)
 
 ✅ **Completed Components:**
 - FastAPI app with market data, agent, backtest, portfolio, alert, and WebSocket routes
@@ -42,165 +42,144 @@ TradeMind is a FastAPI-based trading agent platform with:
 - Optional rationale, debate, news-sentiment, and fundamental agents
 - 83 passing tests (unit + API + integration)
 - Alembic migrations for market data, paper trading, indexes, and alerts
+- Docker + docker-compose for local dev
+- Streamlit frontend (6 pages)
+- API key auth, rate limiting, security headers, Prometheus metrics
 
-## Phase 2: Agent Pipeline Enhancement (Complete)
+## Phase 6: Multi-Method Market Analysis Ensemble (NEW)
 
-### 2.1 Runnable CLI Demo Script
-- [x] Create `scripts/run_agent_pipeline.py` using SQLite in-memory
-- [x] Demonstrate full flow: seed data → research → execute → monitor
-- [x] Add argparse for ticker/period/interval
-- [x] Output structured JSON + human-readable logs
+Goal: analyze markets using ALL methods → final BUY/HOLD/SELL with confidence score.
 
-### 2.2 Test Enhancement
-- [x] Add integration test for full pipeline (data→research→trade→monitor)
-- [x] Add test for protective stop triggering
-- [x] Add test for daily loss limit enforcement
-- [x] Add test for idempotent replay behavior
+- **6.1 Fundamental analysis agent** — P/E, P/B, EPS growth, revenue growth, debt/equity from Yahoo Finance info
+- **6.2 Sentiment analysis agent** — news headline sentiment via Yahoo Finance + existing YahooNewsProvider
+- **6.3 Macro regime agent** — interest rates, inflation proxy, VIX, sector rotation proxy
+- **6.4 ML ensemble agent** — feature-engineered price/volume, direction classifier (random forest / logistic)
+- **6.5 Order-flow / volume-profile agent** — VWAP, volume spikes, relative volume
+- **6.6 Ensemble aggregator** — weighted vote across all methods → final BUY/HOLD/SELL + confidence score
+- **6.6 `analysis_signals` table** — store per-method signals and ensemble result per ticker per run
+- **6.6 API endpoints**: `GET /analysis/{ticker}`, `GET /analysis/scan` (batch scan watchlist), `GET /analysis/signals`
 
-### 2.3 Actions Demo Output
-- [x] Run pipeline and capture output to `actions_demo.txt`
-- [x] Document each step with timestamps and decisions
+## Phase 7: Automatic Execution Agent (NEW)
 
-## Phase 3: Production Hardening
+Goal: agent that can buy/sell automatically with safety guards.
 
-### 3.1 Database & Migrations
-- [x] Verify Alembic migrations work with PostgreSQL
-- [x] Add indexes for common query patterns
-- [x] Add connection pooling configuration
+- **7.1 AutoTrader service** — polls ensemble signals, validates vs risk limits, executes paper trades
+- **7.1 Safety guards**: kill switch, max daily trades, max open positions, cooldown between trades per ticker, dry-run/paper-only mode, enable/disable toggle
+- **7.1 Scheduler** — run at configurable interval (default: every 15 min during market hours)
+- **7.1 Execution log + audit trail** — every auto-decision: why buy/sell/hold, which methods voted, confidence
+- **7.1 API**: `POST /auto-trading/enable`, `POST /auto-trading/disable`, `GET /auto-trading/status`, `POST /auto-trading/kill-switch`, `GET /auto-trading/decisions`
 
-### 3.2 Error Handling & Observability
-- [x] Structured logging (JSON format) - app/middleware/logging.py
-- [x] Request tracing (correlation IDs) - X-Correlation-ID header
-- [x] Health check endpoints with dependency status (/health, /health/ready, /health/live)
-- [x] Metrics exposure (Prometheus format) - /metrics endpoint, app/middleware/metrics.py
+## Phase 8: Telegram Daily Reports (NEW)
 
-### 3.3 Security
-- [x] Input sanitization on all endpoints - app/middleware/security.py
-- [x] Rate limiting on market data endpoints - app/middleware/security.py
-- [x] API key authentication for agent endpoints - app/middleware/security.py
-- [x] Secrets management (no hardcoded credentials) - .env.example template, pydantic-settings
+Goal: send a report every day to Telegram.
 
-### 3.4 Deployment
-- [x] Dockerfile with multi-stage build
-- [x] docker-compose.yml for local dev (PostgreSQL + app + streamlit)
-- [x] GitHub Actions CI pipeline (.github/workflows/ci.yml)
-- [x] Production deployment docs (DEPLOYMENT.md)
+- **8.1 TelegramNotifier service** — Telegram Bot API `sendMessage` (markdown v2), non-blocking, retries
+- **8.1 Config**: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` (env vars, no hardcoded secrets)
+- **8.1 Daily summary at market close** — portfolio P&L, open positions, today's trades, signals generated, top BUY/HOLD/SELL targets, active alerts
+- **8.1 On-demand report** — `POST /telegram/send-report`, `POST /telegram/test`
+- **8.1 Scheduled daily job** — runs at configurable time (default market close)
 
-## Phase 4: Advanced Features
+## Phase 9: React Frontend (NEW)
 
-### 4.1 Strategy Expansion
-- [x] Add Bollinger Bands strategy
-- [x] Add Volume-Weighted strategies
-- [x] Strategy backtesting framework
-- [x] Strategy parameter optimization
+Goal: replace Streamlit with React to see all progress and targeted stocks.
 
-### 4.2 Portfolio Management
-- [x] Multi-portfolio support
-- [x] Portfolio rebalancing agent
-- [x] Risk parity allocation
-- [x] Correlation-based position limits
+- **9.1 Scaffold** — Vite + React + TypeScript + Tailwind CSS, connect to FastAPI via fetch with API key auth
+- **9.1 Dashboard** — portfolio overview (equity, P&L, cash), today's activity, auto-trading status/kill switch
+- **9.1 Watchlist / Targeted Stocks** — table of watched tickers with latest ensemble signal (BUY/HOLD/SELL), confidence, price, change; filter by signal
+- **9.1 Trading** — positions, open orders, order history, execute trade modal with risk preview
+- **9.1 Research** — per-ticker multi-method analysis detail (all method votes + ensemble)
+- **9.1 Backtest** — strategy results visualizer
+- **9.1 Settings** — Telegram config, auto-trading toggle, risk limits, watchlist management
 
-### 4.3 Real-time & Streaming
-- [x] WebSocket market data feed
-- [x] Real-time position monitoring
-- [x] Alert system (persisted history + generic JSON webhook for Slack/Discord)
-- [x] Scheduled research runs (opt-in background runner)
+## Next Steps (Priority Order)
 
-### 4.4 LLM Integration
-- [x] Structured output parsing for trade rationale
-- [x] Multi-agent debate for consensus
-- [x] News sentiment integration
-- [x] Fundamental analysis agent
+1. ✅ Update plan.md (this document) — done
+2. ✅ Telegram notifier + config + daily report (Phase 8) — done
+   - `app/notifications/telegram.py`, `app/notifications/daily_report.py`
+   - `app/api/routes/telegram.py` (`POST /api/v1/telegram/test`, `POST /api/v1/telegram/send-report`)
+3. ✅ Multi-method analysis ensemble + signals table (Phase 6) — done
+   - `app/analysis/` (ensemble, fundamental, sentiment, macro, ml, orderflow, signals, service)
+   - `app/database/models.py` + `migrations/versions/0004_analysis_signals.py`
+   - `app/api/routes/analysis.py` (`GET /api/v1/analysis/{ticker}`, `GET /api/v1/analysis/scan`)
+4. ✅ Auto-trading agent with safety guards (Phase 7) — done
+   - `app/auto_trading/auto_trader.py` (kill switch, dry-run, max daily trades, cooldown, max positions)
+   - `app/api/routes/auto_trading.py` (status, enable, disable, kill-switch, configure, run-cycle, decisions)
+5. ✅ React frontend + unslop redesign + live charts (Phase 9) — done
+   - `frontend/` (Vite + React + TypeScript + Tailwind): sidebar + fluid content layout; Dashboard, Watchlist, Analysis, AutoTrading, Telegram, Settings pages
+   - `frontend/src/components/TickerSelector.tsx` — debounced (150ms) search over ALL symbols with names from `/api/v1/symbols`, custom ticker entry, keyboard nav
+   - `frontend/src/components/{SignalBadge,KPICard,Card,SectionHeader,Sidebar,StockChart}.tsx` — shared design-system components; StockChart = no-dependency SVG area/line chart
+   - `frontend/src/index.css` — design system (graphite neutral ramp, 3 text roles, 1 accent, 4px spacing, nested radius, tabular nums, no gradients/glows/emoji)
+   - Charts: Analysis page shows live price chart for the selected ticker (the moment); Dashboard shows a live sparkline for the first held position
+   - `api.history(ticker)` added (GET /api/v1/market-data/{ticker}/history)
+   - `npx tsc --noEmit` and `npm run build` both pass
+   - Analysis page fixed: `TickerSelector` now keeps local typing separate from confirmed selection (no analysis on every keystroke), and `run` uses an `AbortController` to cancel in-flight requests when the ticker changes — page no longer shows empty/racing results
+6. ✅ Tests + coverage 80%+ — backend: 129 tests passing; frontend builds cleanly (no test runner configured yet)
 
-## Phase 5: Streamlit Frontend
+All phases complete. Production considerations (opt-in, not yet implemented):
+- Live brokerage integration (paper-only today) + real brokerage credentials
+- `scheduler.py` polling loop for auto-trading cycles (currently triggered manually via /run-cycle)
+- Persistent auto-trader state across server restarts (currently in-session config)
+- `requirements.txt`: add scikit-learn if a trained ML model is desired (current ML is a from-scratch logistic regression using numpy)
+- Frontend unit/E2E tests (no runner configured; add vitest + @testing-library or Playwright if desired)
 
-### 5.1 Core Dashboard Pages
-- [x] **Market Data Explorer** - Search tickers, view OHLCV charts with indicators (SMA, RSI, MACD, ATR)
-- [x] **Research Agent UI** - Run analysis, view strategy votes, evidence, and AI narration
-- [x] **Paper Trading Dashboard** - Portfolio overview, positions, P&L, order history
-- [x] **Risk Monitor** - Exposure limits, daily loss tracker, position sizing calculator
-- [x] **History & Performance** - Order history, P&L charts, CSV export
-
-### 5.2 Interactive Features
-- [x] Real-time chart updates (Plotly) with indicator overlays
-- [x] One-click research run with progress indicator
-- [x] Trade execution modal with risk preview (quantity, stop, target)
-- [x] Historical backtest visualizer for strategies
-- [x] WebSocket live price feed for watched tickers
-
-### 5.3 Architecture Integration
-- [x] Streamlit app calls FastAPI endpoints via httpx
-- [x] Shared config (Settings) between FastAPI and Streamlit
-- [x] Authentication via API key in sidebar
-- [x] Session state for multi-page navigation
-- [x] Caching with st.cache_data for market data calls
-
-### 5.4 File Structure Addition
-```
-tradeMind/
-├── frontend/                    # Streamlit app (NEW)
-│   ├── app.py                   # Main entry point
-│   ├── pages/
-│   │   ├── 1_📊_Market_Data.py
-│   │   ├── 2_🔬_Research.py
-│   │   ├── 3_📈_Trading.py
-│   │   ├── 4_⚠️_Risk.py
-│   │   ├── 5_📜_History.py
-│   │   └── 6_🧪_Backtest.py
-│   ├── components/
-│   │   ├── charts.py            # Plotly chart components
-│   │   ├── forms.py             # Reusable form components
-│   │   ├── live_feed.py         # WebSocket HTML/JS widgets
-│   │   └── metrics.py           # KPI cards, progress bars
-│   ├── services/
-│   │   ├── api_client.py        # httpx client for FastAPI
-│   │   └── cache.py             # Streamlit caching wrappers
-│   └── config.py                # Streamlit-specific settings
-├── requirements.txt             # Add streamlit, plotly
-└── docker-compose.yml           # Add streamlit service
-```
-
-### 5.5 Frontend Components
-- [x] Create `frontend/components/forms.py` - Reusable form components
-- [x] Create `frontend/components/metrics.py` - KPI cards, progress bars
-
-## File Structure
+## File Structure Additions
 
 ```
 tradeMind/
 ├── app/
+│   ├── analysis/                 # NEW: multi-method ensemble
+│   │   ├── ensemble.py           # NEW: weighted vote aggregator
+│   │   ├── fundamental.py        # NEW: fundamental agent
+│   │   ├── sentiment.py          # NEW: sentiment agent (reuse news)
+│   │   ├── macro.py              # NEW: macro regime agent
+│   │   ├── ml.py                 # NEW: ML direction classifier
+│   │   ├── orderflow.py          # NEW: volume/order-flow agent
+│   │   └── signals.py            # NEW: signals repository + models
+│   ├── auto_trading/             # NEW: automatic execution
+│   │   ├── auto_trader.py        # NEW: AutoTrader service
+│   │   ├── scheduler.py          # NEW: polling scheduler
+│   │   └── guards.py             # NEW: kill switch, limits, cooldown
+│   ├── notifications/            # NEW: Telegram
+│   │   ├── telegram.py           # NEW: TelegramNotifier
+│   │   └── daily_report.py       # NEW: daily summary builder + scheduler
 │   ├── agents/
-│   │   ├── research_agent/     # Research pipeline
-│   │   ├── trading_agent/      # Paper trading execution
-│   │   ├── debate/             # Bull/bear/risk debate
-│   │   ├── news/               # Deterministic news sentiment
-│   │   ├── fundamental/        # Fundamental checklist agent
-│   │   ├── rationale/          # Structured trade rationale
-│   │   └── shared/             # LLM narrator + structured parsing
-│   ├── alerts/                 # Alert persistence and webhooks
-│   ├── analysis/               # Technical indicators
-│   ├── api/                    # FastAPI routes & schemas
-│   ├── backtesting/            # Event-driven engine + optimizer
-│   ├── config.py               # Pydantic settings
-│   ├── database/               # Models, repositories, session
-│   ├── execution/              # Paper broker, order repos
-│   ├── market_data/            # Provider, validation, service, symbol catalog
-│   ├── portfolio/              # Correlation, risk parity, rebalancing
-│   ├── risk/                   # Limits, sizing, validator
-│   ├── scheduler/              # Opt-in scheduled research runner
-│   └── strategies/             # 6 strategies + engine
-├── frontend/                    # Streamlit app (NEW)
-│   ├── app.py                   # Main entry point
-│   ├── pages/                   # Multi-page dashboard
-│   ├── components/              # Reusable UI components
-│   ├── services/                # API client, caching
-│   └── config.py                # Streamlit settings
-├── migrations/                  # Alembic migrations
-├── scripts/                     # CLI entry points
-├── tests/                       # Unit + API tests
-├── .env                         # Local config
-├── requirements.txt
-└── plan.md                      # This file
+│   │   ├── research_agent/       # (existing)
+│   │   └── trading_agent/        # (existing)
+│   ├── api/
+│   │   ├── routes/
+│   │   │   ├── analysis.py       # NEW
+│   │   │   ├── auto_trading.py   # NEW
+│   │   │   └── telegram.py       # NEW
+│   │   └── schemas/
+│   │       ├── analysis.py       # NEW
+│   │       ├── auto_trading.py   # NEW
+│   │       └── telegram.py       # NEW
+│   ├── database/
+│   │   └── models.py             # add AnalysisSignal model (+ migration)
+│   ├── config.py                 # add TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, auto-trading flags
+│   ├── execution/                # (existing paper trading)
+│   ├── market_data/              # (existing)
+│   ├── portfolio/                # (existing)
+│   ├── risk/                     # (existing)
+│   ├── scheduler/                # (existing scheduled research)
+│   ├── strategies/               # (existing 6 strategies)
+│   └── main.py                   # wire new routers + notifier lifespan
+├── frontend/                     # REPLACE Streamlit with React (Phase 9)
+│   ├── src/
+│   │   ├── components/
+│   │   ├── pages/
+│   │   ├── services/             # API client
+│   │   ├── types.ts
+│   │   └── App.tsx
+│   ├── package.json
+│   ├── vite.config.ts
+│   └── tailwind.config.js
+├── migrations/                   # + new migration for analysis_signals
+├── scripts/
+├── tests/
+├── .env                          # add TELEGRAM_* and auto-trading vars
+├── requirements.txt              # add scikit-learn, python-telegram-bot (or httpx)
+└── plan.md                       # this file
 ```
 
 ## Key Technical Decisions
@@ -208,25 +187,12 @@ tradeMind/
 | Decision | Rationale |
 |----------|-----------|
 | SQLite for tests, PostgreSQL for prod | Fast CI, production parity |
-| Idempotent upserts (ON CONFLICT) | Safe re-fetch, no duplicates |
 | Deterministic research first | Reproducible, testable, no API costs |
-| Whole-share position sizing | Realistic paper trading |
-| Consensus voting (2/6 strategies) | Reduces false signals |
-| Idempotency keys on all orders | Safe retry, exactly-once semantics |
-
-## Next Steps (Priority Order)
-
-1. **Create runnable demo script** (`scripts/run_agent_pipeline.py`) ✅
-2. **Enhance tests** with integration coverage ✅
-3. **Run pipeline** and save output to `actions_demo.txt` ✅
-4. **Add Docker** support for local development (docker-compose.yml) ✅
-5. **Set up CI/CD** with GitHub Actions ✅
-6. **Document API** with OpenAPI/Swagger improvements ✅
-7. **Build Streamlit frontend** (Phase 5) - Market Data, Research, Trading, Risk, History, Backtest dashboards ✅
-8. **Add remaining frontend components** - forms.py, metrics.py, live_feed.py ✅
-9. **Add docker-compose.yml** with streamlit service ✅
-10. **Install streamlit/plotly** in venv and test integration ✅
-11. **Optional next iteration**: live brokerage integration, richer news providers, and portfolio-level scheduled rebalancing.
+| Paper-only auto trading | No real money risk; live brokerage is opt-in later |
+| Kill switch + dry-run toggle | Prevents runaway auto-execution |
+| Telegram Bot API via httpx | No extra dependency; works everywhere |
+| Analysis signals stored per run | Audit trail + frontend can show history |
+| React + Vite + Tailwind | Modern, fast, replaces Streamlit |
 
 ## Commands Reference
 
@@ -234,14 +200,8 @@ tradeMind/
 # Run tests
 source .venv/Scripts/activate && python -m pytest tests/ -v
 
-# Run demo pipeline
-python scripts/run_agent_pipeline.py --ticker MSFT --period 1mo --interval 1d
-
 # Start API server
 source .venv/Scripts/activate && uvicorn app.main:app --reload
-
-# Start Streamlit frontend (in separate terminal)
-source .venv/Scripts/activate && streamlit run frontend/app.py
 
 # Run migrations
 alembic upgrade head
@@ -251,28 +211,7 @@ alembic revision --autogenerate -m "description"
 
 # Docker compose (all services)
 docker-compose up -d
-```
 
-## Dependencies
-
-```
-# Backend (FastAPI)
-fastapi
-uvicorn
-sqlalchemy
-psycopg2-binary
-pydantic
-pydantic-settings
-python-dotenv
-httpx
-yfinance
-pandas
-numpy
-alembic
-pytest
-pytest-asyncio
-
-# Frontend (Streamlit)
-streamlit
-plotly
+# React frontend (Phase 9)
+cd frontend && npm install && npm run dev
 ```

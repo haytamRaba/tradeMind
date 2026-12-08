@@ -249,3 +249,40 @@ class Alert(Base):
 
     def __repr__(self) -> str:  # pragma: no cover - debugging helper
         return f"<Alert(severity={self.severity!r}, category={self.category!r})>"
+
+
+class AnalysisSignal(Base):
+    """A single method's buy/hold/sell signal for a ticker at a point in time.
+
+    One row per (stock, method, generated_at). The ensemble aggregator writes a
+    row per analysis method (technical, fundamental, sentiment, macro, ml,
+    order_flow) so the frontend can show how each method voted and the stored
+    signals power automatic execution + the daily Telegram report.
+    """
+
+    __tablename__ = "analysis_signals"
+
+    id: Mapped[int] = mc(Integer, primary_key=True, autoincrement=True)
+    stock_id: Mapped[int] = mc(
+        ForeignKey("stocks.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    ticker: Mapped[str] = mc(String(12), index=True, nullable=False)
+    method: Mapped[str] = mc(String(32), nullable=False, index=True)
+    signal: Mapped[str] = mc(String(8), nullable=False)  # BUY / HOLD / SELL
+    confidence: Mapped[float | None] = mc(Float, nullable=True)
+    price_at_signal: Mapped[float | None] = mc(Float, nullable=True)
+    generated_at: Mapped[datetime] = mc(
+        DateTimeUTC(), index=True, default=lambda: datetime.now(timezone.utc), nullable=False
+    )
+    payload: Mapped[str | None] = mc(Text, nullable=True)  # method-specific evidence (JSON)
+
+    __table_args__ = (
+        CheckConstraint("signal IN ('BUY', 'HOLD', 'SELL')", name="valid_analysis_signal"),
+        Index("ix_analysis_signals_ticker_generated_at", "ticker", "generated_at"),
+    )
+
+    def __repr__(self) -> str:  # pragma: no cover - debugging helper
+        return (
+            f"<AnalysisSignal(ticker={self.ticker!r}, method={self.method!r}, "
+            f"signal={self.signal!r})>"
+        )

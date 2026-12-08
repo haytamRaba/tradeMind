@@ -96,6 +96,10 @@ class Settings(BaseSettings):
     alerts_enabled: bool = Field(default=True, validation_alias="ALERTS_ENABLED")
     alert_webhook_url: str | None = Field(default=None, validation_alias="ALERT_WEBHOOK_URL")
 
+    # --------------------------------------------------------------- Telegram
+    telegram_bot_token: str | None = Field(default=None, validation_alias="TELEGRAM_BOT_TOKEN")
+    telegram_chat_id: str | None = Field(default=None, validation_alias="TELEGRAM_CHAT_ID")
+
     # ------------------------------------------------------- Scheduled tasks
     scheduled_research_enabled: bool = Field(
         default=False, validation_alias="SCHEDULED_RESEARCH_ENABLED"
@@ -183,6 +187,16 @@ class Settings(BaseSettings):
                 seen.add(symbol)
                 tickers.append(symbol)
         return tickers
+
+    # ------------------------------------------------------------- API / CORS
+    cors_origins: str = Field(
+        default="http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,http://127.0.0.1:4173,http://localhost:3000",
+        validation_alias="CORS_ORIGINS",
+    )
+
+    @property
+    def cors_origin_list(self) -> list[str]:
+        return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
 
     # ------------------------------------------------------------- metadata
     project_name: str = Field(default="TradeMind", validation_alias="PROJECT_NAME")
