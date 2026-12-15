@@ -15,6 +15,7 @@ const Telegram = lazy(() => import("@/pages/Telegram").then((m) => ({ default: m
 const Settings = lazy(() => import("@/pages/Settings").then((m) => ({ default: m.Settings })));
 const Learning = lazy(() => import("@/pages/Learning").then((m) => ({ default: m.Learning })));
 const CasablancaMarket = lazy(() => import("@/pages/CasablancaMarket").then((m) => ({ default: m.CasablancaMarket })));
+const Demo = lazy(() => import("@/pages/Demo").then((m) => ({ default: m.Demo })));
 
 export default function App() {
   const [page, setPage] = useState<Page>("dashboard");
@@ -101,6 +102,7 @@ export default function App() {
             {page === "watchlist" && <Watchlist onInspectTicker={navigate} />}
             {page === "learning" && <Learning />}
             {page === "casablanca-market" && <CasablancaMarket />}
+            {page === "demo" && <Demo onNavigate={navigate} />}
             {page === "analysis" && (
               <Analysis initialTicker={selectedTicker} portfolioName={activePortfolio} />
             )}

@@ -7,6 +7,7 @@ export type Page =
   | "analysis"
   | "learning"
   | "casablanca-market"
+  | "demo"
   | "portfolios"
   | "backtests"
   | "auto-trading"
@@ -158,6 +159,58 @@ export interface PreTradeReview {
   evidence: Array<{ source: string; category: string; content: string }>;
   generated_at: string;
   source: "retrieval" | "openai";
+}
+
+export interface DemoPolicy {
+  starting_balance_mad: number;
+  risk_per_trade_pct: number;
+  max_position_pct: number;
+  max_portfolio_exposure_pct: number;
+  max_daily_loss_pct: number;
+  max_open_positions: number;
+  max_trades_per_day: number;
+  cooldown_minutes: number;
+  max_holding_days: number;
+  research_period: "1mo" | "3mo" | "6mo" | "1y";
+}
+
+export interface DemoAccount {
+  account_id: string;
+  portfolio: string;
+  currency: "MAD";
+  starting_balance: number;
+  cash: number;
+  equity: number;
+  market_exposure: number;
+  realized_pnl_today: number;
+  positions: Position[];
+  usd_mad_rate: number | null;
+}
+
+export interface DemoAgentResult {
+  account_id: string;
+  ticker: string;
+  mode: "teacher" | "automatic";
+  signal: Signal;
+  price_usd: number;
+  price_mad: number;
+  usd_mad_rate: number;
+  rationale: string;
+  analysis: DeepResearchResponse["report"];
+  review: PreTradeReview;
+  execution: PaperOrder | null;
+}
+
+export interface DemoMonitorResult {
+  account_id: string;
+  checked: string[];
+  errors: Array<{ ticker: string; message: string }>;
+  exits: Array<{
+    ticker: string;
+    reason: "stop_loss" | "take_profit" | "max_holding_time";
+    held_days: number;
+    order: PaperOrder;
+  }>;
 }
 
 export interface AutoTraderStatus {
