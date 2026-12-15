@@ -15,6 +15,7 @@ import type {
   MarketBar,
   MarketStreamState,
   PaperOrder,
+  PreTradeReview,
 } from "@/types";
 import { mergeMarketBar } from "@/services/historyCache";
 
@@ -39,6 +40,16 @@ export function Analysis({ initialTicker = "MSFT", portfolioName }: AnalysisProp
   const [executing, setExecuting] = useState(false);
   const [execResult, setExecResult] = useState<PaperOrder | null>(null);
   const [confirmTrade, setConfirmTrade] = useState(false);
+  const [showPreTrade, setShowPreTrade] = useState(false);
+  const [preTradeLoading, setPreTradeLoading] = useState(false);
+  const [preTrade, setPreTrade] = useState<PreTradeReview | null>(null);
+  const [preTradeParams, setPreTradeParams] = useState<PreTradeReview["parameters"]>({
+    horizon: "medium",
+    risk_profile: "balanced",
+    objective: "growth",
+    focus: "all",
+    question: "",
+  });
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -124,6 +135,18 @@ export function Analysis({ initialTicker = "MSFT", portfolioName }: AnalysisProp
     }
   };
 
+  const handlePreTradeReview = async () => {
+    setPreTradeLoading(true);
+    setError("");
+    try {
+      setPreTrade(await api.preTradeReview(ticker, preTradeParams));
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Pre-trade review failed");
+    } finally {
+      setPreTradeLoading(false);
+    }
+  };
+
   const signalColor = (analysis?.ensemble?.signal?.toLowerCase() as "buy" | "sell" | "hold") || "hold";
 
   return (
@@ -146,6 +169,14 @@ export function Analysis({ initialTicker = "MSFT", portfolioName }: AnalysisProp
             >
               <Play className="h-3.5 w-3.5" />
               {loading ? "Analyzing…" : "Re-run analysis"}
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={() => setShowPreTrade((open) => !open)}
+              disabled={loading || !ticker}
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              Ask research agent
             </Button>
             <Button
               variant="primary"
@@ -174,6 +205,48 @@ export function Analysis({ initialTicker = "MSFT", portfolioName }: AnalysisProp
           </div>
         )}
       </Card>
+
+      {showPreTrade && (
+        <Card header={<h2 className="h3">Personalized pre-trade review</h2>}>
+          <p className="mb-4 text-xs text-ink-secondary">The agent retrieves supporting research and adapts its review to these settings. It does not place orders.</p>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {([
+              ["horizon", "Horizon", [["short", "Short term"], ["medium", "Medium term"], ["long", "Long term"]]],
+              ["risk_profile", "Risk profile", [["conservative", "Conservative"], ["balanced", "Balanced"], ["aggressive", "Aggressive"]]],
+              ["objective", "Objective", [["growth", "Growth"], ["income", "Income"], ["capital_preservation", "Capital preservation"]]],
+              ["focus", "Evidence focus", [["all", "All evidence"], ["technical", "Technical"], ["fundamental", "Fundamental"], ["news", "News"], ["risk", "Risk"]]],
+            ] as const).map(([key, label, options]) => (
+              <label key={key} className="space-y-1 text-xs text-ink-secondary">
+                <span>{label}</span>
+                <select
+                  className="input w-full"
+                  value={preTradeParams[key]}
+                  onChange={(event) => setPreTradeParams((current) => ({ ...current, [key]: event.target.value } as PreTradeReview["parameters"]))}
+                >
+                  {options.map(([value, title]) => <option key={value} value={value}>{title}</option>)}
+                </select>
+              </label>
+            ))}
+          </div>
+          <label className="mt-3 block space-y-1 text-xs text-ink-secondary">
+            <span>Question or analysis context</span>
+            <input className="input w-full" maxLength={500} value={preTradeParams.question} placeholder="What risks matter for my timeframe?" onChange={(event) => setPreTradeParams((current) => ({ ...current, question: event.target.value }))} />
+          </label>
+          <Button className="mt-3" variant="secondary" onClick={handlePreTradeReview} disabled={preTradeLoading}>
+            <Sparkles className="h-3.5 w-3.5" />{preTradeLoading ? "Reviewing evidence…" : "Generate review"}
+          </Button>
+          {preTrade && (
+            <div className="mt-4 space-y-3 border-t border-border pt-4">
+              <div className="panel p-3 text-sm leading-relaxed text-ink">{preTrade.summary}</div>
+              <ul className="list-disc space-y-1 pl-5 text-xs text-ink-secondary">{preTrade.considerations.map((item, index) => <li key={index}>{item}</li>)}</ul>
+              <div className="grid gap-2 md:grid-cols-2">
+                {preTrade.evidence.map((item, index) => <div key={`${item.source}-${index}`} className="panel p-3 text-xs"><span className="label">{item.source} · {item.category}</span><p className="leading-relaxed text-ink-secondary">{item.content}</p></div>)}
+              </div>
+              <p className="text-[10px] text-muted">Generated {new Date(preTrade.generated_at).toLocaleString()} · {preTrade.source === "openai" ? "AI synthesis grounded in retrieved evidence" : "Evidence retrieval summary"}</p>
+            </div>
+          )}
+        </Card>
+      )}
 
       <ConfirmDialog
         open={confirmTrade}

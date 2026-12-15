@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, Query
 from app.agents.debate.agent import DebateAgent, DebateResult
 from app.agents.fundamental.agent import FundamentalAnalysisAgent, FundamentalReport
 from app.agents.news.sentiment import NewsSentimentAgent, NewsSentimentReport
+from app.agents.pre_trade import review_pre_trade
 from app.agents.rationale.agent import RationaleAgent, TradeRationale
 from app.agents.research_agent.graph import ResearchAgent
 from app.api.dependencies import (
@@ -17,9 +18,11 @@ from app.api.dependencies import (
     get_news_sentiment_agent,
     get_rationale_agent,
     get_research_agent,
+    get_structured_narrator,
 )
 from app.api.routes.market_data import _raise_market_data_error
-from app.api.schemas.insights import DeepResearchResponse, NewsSentimentRequest
+from app.api.schemas.insights import DeepResearchResponse, NewsSentimentRequest, PreTradeRequest, PreTradeResponse
+from app.agents.shared.structured import StructuredNarrator
 
 router = APIRouter()
 
@@ -161,3 +164,45 @@ def deep_research(
         except Exception as exc:
             result["errors"].append({"section": "fundamentals", "message": str(exc)})
     return result
+
+
+@router.post(
+    "/agents/pre-trade/{ticker}",
+    response_model=PreTradeResponse,
+    tags=["agents"],
+)
+def pre_trade_review(
+    ticker: str,
+    request: PreTradeRequest,
+    period: str = "6mo",
+    interval: str = "1d",
+    research_agent: ResearchAgent = Depends(get_research_agent),
+    rationale_agent: RationaleAgent = Depends(get_rationale_agent),
+    debate_agent: DebateAgent = Depends(get_debate_agent),
+    news_agent: NewsSentimentAgent = Depends(get_news_sentiment_agent),
+    fundamental_agent: FundamentalAnalysisAgent = Depends(get_fundamental_agent),
+    narrator: StructuredNarrator = Depends(get_structured_narrator),
+) -> PreTradeResponse:
+    """Retrieve research evidence and tailor a non-executing review to user settings."""
+    try:
+        report = research_agent.run(ticker, period=period, interval=interval)
+    except Exception as exc:
+        _raise_market_data_error(exc)
+    result = {
+        "report": report.model_dump(mode="json"),
+        "rationale": rationale_agent.from_report(report).model_dump(mode="json"),
+        "debate": debate_agent.from_report(report).model_dump(mode="json"),
+        "news_sentiment": None,
+        "fundamentals": None,
+    }
+    if request.focus in {"news", "all"}:
+        try:
+            result["news_sentiment"] = news_agent.run(report.ticker).model_dump(mode="json")
+        except Exception:
+            pass
+    if request.focus in {"fundamental", "all"}:
+        try:
+            result["fundamentals"] = fundamental_agent.run(report.ticker).model_dump(mode="json")
+        except Exception:
+            pass
+    return review_pre_trade(report.ticker, result, request, narrator)

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -28,3 +28,28 @@ class DeepResearchResponse(BaseModel):
     news_sentiment: dict[str, Any] | None = None
     fundamentals: dict[str, Any] | None = None
     errors: list[dict[str, str]] = Field(default_factory=list)
+
+
+class PreTradeRequest(BaseModel):
+    horizon: Literal["short", "medium", "long"] = "medium"
+    risk_profile: Literal["conservative", "balanced", "aggressive"] = "balanced"
+    objective: Literal["growth", "income", "capital_preservation"] = "growth"
+    focus: Literal["technical", "fundamental", "news", "risk", "all"] = "all"
+    question: str = Field(default="", max_length=500)
+
+
+class RetrievedEvidence(BaseModel):
+    source: str
+    category: str
+    content: str
+
+
+class PreTradeResponse(BaseModel):
+    ticker: str
+    signal: str
+    summary: str
+    considerations: list[str]
+    parameters: PreTradeRequest
+    evidence: list[RetrievedEvidence]
+    generated_at: str
+    source: Literal["retrieval", "openai"] = "retrieval"

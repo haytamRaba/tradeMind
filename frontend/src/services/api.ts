@@ -6,6 +6,7 @@ import type {
   AutoTraderStatus,
   BacktestResponse,
   DeepResearchResponse,
+  PreTradeReview,
   MarketBar,
   OptimizationResponse,
   PaperOrder,
@@ -238,6 +239,16 @@ export const api = {
       signal
     );
   },
+  preTradeReview: (
+    ticker: string,
+    params: PreTradeReview["parameters"],
+    signal?: AbortSignal
+  ) =>
+    request<PreTradeReview>(`/api/v1/agents/pre-trade/${encodeURIComponent(ticker)}`, {
+      method: "POST",
+      body: JSON.stringify(params),
+      signal,
+    }),
   executeTrade: (ticker: string, portfolio = "default") =>
     request<{ research: DeepResearchResponse["report"]; execution: PaperOrder }>(
       `/api/v1/agents/trading/${encodeURIComponent(ticker)}/execute?portfolio=${encodeURIComponent(portfolio)}`,

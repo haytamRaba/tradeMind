@@ -142,6 +142,23 @@ export interface DeepResearchResponse {
   errors: Array<{ section: string; message: string }>;
 }
 
+export interface PreTradeReview {
+  ticker: string;
+  signal: Signal;
+  summary: string;
+  considerations: string[];
+  parameters: {
+    horizon: "short" | "medium" | "long";
+    risk_profile: "conservative" | "balanced" | "aggressive";
+    objective: "growth" | "income" | "capital_preservation";
+    focus: "technical" | "fundamental" | "news" | "risk" | "all";
+    question: string;
+  };
+  evidence: Array<{ source: string; category: string; content: string }>;
+  generated_at: string;
+  source: "retrieval" | "openai";
+}
+
 export interface AutoTraderStatus {
   enabled: boolean;
   kill_switch: boolean;
