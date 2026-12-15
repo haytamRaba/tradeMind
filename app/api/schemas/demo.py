@@ -1,6 +1,7 @@
 """Contracts for the isolated MAD-denominated paper-trading demo."""
 
 from typing import Literal
+from uuid import uuid4
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -25,6 +26,7 @@ class DemoInitializeRequest(BaseModel):
 class DemoAgentRequest(BaseModel):
     ticker: str = Field(min_length=1, max_length=12)
     request: str = Field(min_length=1, max_length=1000)
+    request_id: str = Field(default_factory=lambda: uuid4().hex, min_length=8, max_length=64)
     mode: Literal["teacher", "automatic"] = "teacher"
     active: bool = False
     validated: bool = False
@@ -45,3 +47,55 @@ class DemoAgentRequest(BaseModel):
         if not request:
             raise ValueError("Describe what you want the demo agent to analyze")
         return request
+
+
+class DemoPosition(BaseModel):
+    ticker: str
+    quantity: float
+    average_entry_price: float
+    latest_price: float
+    market_value: float
+    unrealized_pnl: float
+    stop_loss: float
+    take_profit: float | None = None
+
+
+class DemoAccountResponse(BaseModel):
+    account_id: str
+    portfolio: str
+    currency: Literal["MAD"] = "MAD"
+    starting_balance: float
+    cash: float
+    equity: float
+    market_exposure: float
+    realized_pnl_today: float
+    positions: list[DemoPosition]
+    usd_mad_rate: float | None = None
+
+
+class DemoProcessResponse(BaseModel):
+    account_id: str
+    ticker: str
+    mode: Literal["teacher", "automatic"]
+    signal: str
+    price_usd: float
+    price_mad: float
+    usd_mad_rate: float
+    rationale: str
+    analysis: dict
+    review: dict
+    execution: dict | None = None
+
+
+class DemoMonitorRequest(BaseModel):
+    mode: Literal["teacher", "automatic"] = "teacher"
+    active: bool = False
+    validated: bool = False
+    policy: DemoPolicy = Field(default_factory=DemoPolicy)
+
+
+class DemoMonitorResponse(BaseModel):
+    account_id: str
+    checked: list[str]
+    errors: list[dict[str, str]]
+    exits: list[dict]
