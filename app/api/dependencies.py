@@ -1,9 +1,11 @@
 """FastAPI dependencies for market data, agents, and execution routes."""
 
 from collections.abc import Generator
+from typing import Annotated
 from typing import Any
 
-from fastapi import Depends
+from fastapi import Depends, Header
+from pydantic import SecretStr
 from sqlalchemy.orm import Session
 
 from app.agents.debate.agent import DebateAgent
@@ -32,9 +34,11 @@ def get_market_data_service(
 
 def get_research_agent(
     market_data: MarketDataService = Depends(get_market_data_service),
+    model_api_key: Annotated[str | None, Header(alias="X-Model-API-Key")] = None,
 ) -> ResearchAgent:
     settings = get_settings()
-    narrator = ResearchNarrator(settings.openai_api_key, settings.openai_model)
+    key = SecretStr(model_api_key) if model_api_key else settings.openai_api_key
+    narrator = ResearchNarrator(key, settings.openai_model)
     return ResearchAgent(market_data=market_data, narrator=narrator)
 
 
@@ -48,9 +52,12 @@ def get_trading_agent(
     )
 
 
-def get_structured_narrator() -> StructuredNarrator:
+def get_structured_narrator(
+    model_api_key: Annotated[str | None, Header(alias="X-Model-API-Key")] = None,
+) -> StructuredNarrator:
     settings = get_settings()
-    return StructuredNarrator(settings.openai_api_key, settings.openai_model)
+    key = SecretStr(model_api_key) if model_api_key else settings.openai_api_key
+    return StructuredNarrator(key, settings.openai_model)
 
 
 def get_rationale_agent(

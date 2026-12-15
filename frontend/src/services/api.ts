@@ -33,6 +33,7 @@ import {
 const BASE = import.meta.env.VITE_API_BASE_URL ?? "";
 
 let apiKey: string | undefined;
+let modelApiKey: string | undefined;
 
 export function setApiKey(key: string) {
   apiKey = key.trim() || undefined;
@@ -42,9 +43,14 @@ export function getApiKey(): string | undefined {
   return apiKey;
 }
 
+export function setModelApiKey(key: string) {
+  modelApiKey = key.trim() || undefined;
+}
+
 function buildHeaders(extra?: HeadersInit): HeadersInit {
   const h: Record<string, string> = { "Content-Type": "application/json" };
   if (apiKey) h["X-API-Key"] = apiKey;
+  if (modelApiKey) h["X-Model-API-Key"] = modelApiKey;
   if (extra) {
     Object.assign(h, extra);
   }
