@@ -6,6 +6,7 @@ export type Page =
   | "watchlist"
   | "analysis"
   | "learning"
+  | "casablanca-market"
   | "portfolios"
   | "backtests"
   | "auto-trading"
