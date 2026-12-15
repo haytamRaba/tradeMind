@@ -1,3 +1,4 @@
+from decimal import Decimal
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -15,6 +16,7 @@ from app.api.dependencies import (
     get_structured_narrator,
     get_trading_agent,
 )
+from app.config import Settings
 from app.main import app
 
 
@@ -130,3 +132,58 @@ def test_demo_monitor_needs_activation_or_teacher_validation():
         app.dependency_overrides.pop(get_trading_agent, None)
     assert inactive.status_code == 409
     assert teacher.status_code == 409
+
+
+def test_validated_teacher_plan_submits_only_mad_converted_paper_prices():
+    report = _report()
+    research = Mock()
+    research.run.return_value = report
+    rationale = Mock()
+    rationale.from_report.return_value = deterministic_rationale(report)
+    debate = Mock()
+    debate.from_report.return_value = build_debate(report)
+    paper = Mock()
+    paper.settings = Settings()
+    paper.portfolios.get_or_create.return_value = SimpleNamespace(id=7)
+    paper.orders.list_recent.return_value = []
+    trading = Mock()
+    trading.list_portfolios.return_value = [{"name": "demo-abcdef0123456789"}]
+    trading.market_data.provider.fetch_latest.return_value = {"close": 10.25}
+    trading.paper_trading = paper
+    trading.execute.return_value = {"ticker": "MSFT", "side": report.signal.value, "status": "FILLED"}
+    narrator = Mock(spec=StructuredNarrator)
+    narrator.request_json.return_value = None
+
+    app.dependency_overrides[get_research_agent] = lambda: research
+    app.dependency_overrides[get_rationale_agent] = lambda: rationale
+    app.dependency_overrides[get_debate_agent] = lambda: debate
+    app.dependency_overrides[get_trading_agent] = lambda: trading
+    app.dependency_overrides[get_structured_narrator] = lambda: narrator
+    try:
+        response = TestClient(app).post(
+            "/api/v1/demo/accounts/abcdef0123456789/process",
+            json={
+                "ticker": "MSFT",
+                "request": "Explain the risk before trading",
+                "request_id": "teacher-confirm-001",
+                "mode": "teacher",
+                "validated": True,
+                "policy": {"risk_per_trade_pct": 0.005},
+            },
+        )
+    finally:
+        for dependency in (
+            get_research_agent,
+            get_rationale_agent,
+            get_debate_agent,
+            get_trading_agent,
+            get_structured_narrator,
+        ):
+            app.dependency_overrides.pop(dependency, None)
+
+    assert response.status_code == 200
+    assert response.json()["execution"]["status"] == "FILLED"
+    converted_report = trading.execute.call_args.args[0]
+    assert converted_report.latest_price == report.latest_price * 10.25
+    limits = trading.execute.call_args.kwargs["risk_limits"]
+    assert limits.risk_per_trade == Decimal("0.005")
