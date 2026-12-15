@@ -5,6 +5,7 @@ export type Page =
   | "dashboard"
   | "watchlist"
   | "analysis"
+  | "learning"
   | "portfolios"
   | "backtests"
   | "auto-trading"

@@ -13,6 +13,7 @@ const AutoTrading = lazy(() => import("@/pages/AutoTrading").then((m) => ({ defa
 const Alerts = lazy(() => import("@/pages/Alerts").then((m) => ({ default: m.Alerts })));
 const Telegram = lazy(() => import("@/pages/Telegram").then((m) => ({ default: m.Telegram })));
 const Settings = lazy(() => import("@/pages/Settings").then((m) => ({ default: m.Settings })));
+const Learning = lazy(() => import("@/pages/Learning").then((m) => ({ default: m.Learning })));
 
 export default function App() {
   const [page, setPage] = useState<Page>("dashboard");
@@ -97,6 +98,7 @@ export default function App() {
               <Dashboard portfolioName={activePortfolio} onNavigate={navigate} />
             )}
             {page === "watchlist" && <Watchlist onInspectTicker={navigate} />}
+            {page === "learning" && <Learning />}
             {page === "analysis" && (
               <Analysis initialTicker={selectedTicker} portfolioName={activePortfolio} />
             )}
