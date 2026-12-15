@@ -3,9 +3,16 @@ import { Send } from "lucide-react";
 import { api } from "@/services/api";
 import { Button } from "@/components/Button";
 import { Card } from "@/components/Card";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { SectionHeader } from "@/components/SectionHeader";
 
 export function Telegram({ portfolioName }: { portfolioName: string }) {
+  const [confirmation, setConfirmation] = useState<{
+    title: string;
+    description: string;
+    confirmLabel: string;
+    onConfirm: () => void | Promise<void>;
+  } | null>(null);
   const [message, setMessage] = useState("*TradeMind* test message \\- notifier is working\\.");
   const [configured, setConfigured] = useState<boolean | null>(null);
   const [sending, setSending] = useState(false);
@@ -62,6 +69,20 @@ export function Telegram({ portfolioName }: { portfolioName: string }) {
         }
       />
 
+      <ConfirmDialog
+        open={Boolean(confirmation)}
+        title={confirmation?.title ?? ""}
+        description={confirmation?.description ?? ""}
+        confirmLabel={confirmation?.confirmLabel}
+        onCancel={() => setConfirmation(null)}
+        onConfirm={async () => {
+          const pending = confirmation;
+          if (!pending) return;
+          await pending.onConfirm();
+          setConfirmation(null);
+        }}
+      />
+
       <div className="grid gap-4 md:grid-cols-2">
         <Card header={<h2 className="h3">Test message</h2>}>
           <textarea
@@ -73,7 +94,14 @@ export function Telegram({ portfolioName }: { portfolioName: string }) {
           />
           <Button
             variant="primary"
-            onClick={sendTest}
+            onClick={() =>
+              setConfirmation({
+                title: "Send this test message?",
+                description: "The message will be sent to the Telegram chat configured on the backend.",
+                confirmLabel: "Validate & send",
+                onConfirm: sendTest,
+              })
+            }
             disabled={sending || !message.trim()}
             className="mt-3 w-full"
           >
@@ -88,7 +116,22 @@ export function Telegram({ portfolioName }: { portfolioName: string }) {
             and alert counts for account <span className="mono font-semibold">{portfolioName}</span>{" "}
             and posts it to your configured Telegram chat.
           </p>
-          <Button variant="secondary" onClick={sendReport} disabled={sending} className="w-full">
+          <Button
+            variant="secondary"
+            onClick={() =>
+              setConfirmation({
+                title: "Send the portfolio report?",
+                description:
+                  "The current equity, cash, profit and loss, positions, fills, signals, and alert counts for " +
+                  portfolioName +
+                  " will be sent to the configured Telegram chat.",
+                confirmLabel: "Validate & send report",
+                onConfirm: sendReport,
+              })
+            }
+            disabled={sending}
+            className="w-full"
+          >
             <Send className="h-3.5 w-3.5" />
             {sending ? "Sending…" : "Send daily report"}
           </Button>

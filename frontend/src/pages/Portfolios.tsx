@@ -4,6 +4,7 @@ import { api } from "@/services/api";
 import { SignalBadge } from "@/components/Badge";
 import { Button } from "@/components/Button";
 import { Card } from "@/components/Card";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Input } from "@/components/Input";
 import { SectionHeader } from "@/components/SectionHeader";
 import { PageSkeleton } from "@/components/Skeleton";
@@ -20,6 +21,12 @@ export function Portfolios({
   onSelectPortfolio,
   onPortfoliosChanged,
 }: PortfoliosProps) {
+  const [confirmation, setConfirmation] = useState<{
+    title: string;
+    description: string;
+    confirmLabel: string;
+    onConfirm: () => void | Promise<void>;
+  } | null>(null);
   const [summaries, setSummaries] = useState<PortfolioSummary[]>([]);
   const [snapshot, setSnapshot] = useState<Portfolio | null>(null);
   const [orders, setOrders] = useState<PaperOrder[]>([]);
@@ -165,7 +172,20 @@ export function Portfolios({
         subtitle="Manage multi-account paper portfolios, inspect order history, compute correlations, and rebalance."
         actions={
           <>
-            <Button variant="secondary" size="sm" onClick={handleMonitor} disabled={toolBusy}>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() =>
+                setConfirmation({
+                  title: "Check protective stops?",
+                  description:
+                    "This refreshes open positions and can create simulated exit orders when stop or target levels have been crossed.",
+                  confirmLabel: "Validate & check",
+                  onConfirm: handleMonitor,
+                })
+              }
+              disabled={toolBusy}
+            >
               <ShieldCheck className="h-3.5 w-3.5" />
               Monitor stops
             </Button>
@@ -175,6 +195,20 @@ export function Portfolios({
             </Button>
           </>
         }
+      />
+
+      <ConfirmDialog
+        open={Boolean(confirmation)}
+        title={confirmation?.title ?? ""}
+        description={confirmation?.description ?? ""}
+        confirmLabel={confirmation?.confirmLabel}
+        onCancel={() => setConfirmation(null)}
+        onConfirm={async () => {
+          const pending = confirmation;
+          if (!pending) return;
+          await pending.onConfirm();
+          setConfirmation(null);
+        }}
       />
 
       {message && (
@@ -294,7 +328,22 @@ export function Portfolios({
             <Button variant="secondary" size="sm" onClick={() => runRebalance(false)} disabled={toolBusy}>
               <Scale className="h-3.5 w-3.5" /> Preview plan
             </Button>
-            <Button variant="primary" size="sm" onClick={() => runRebalance(true)} disabled={toolBusy}>
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() =>
+                setConfirmation({
+                  title: "Execute this rebalance?",
+                  description:
+                    "This can submit simulated buy and sell orders to the " +
+                    activePortfolio +
+                    " portfolio using the current rebalance plan.",
+                  confirmLabel: "Validate & execute",
+                  onConfirm: () => runRebalance(true),
+                })
+              }
+              disabled={toolBusy}
+            >
               Execute
             </Button>
           </div>

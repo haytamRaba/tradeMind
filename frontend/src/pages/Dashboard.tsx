@@ -4,6 +4,7 @@ import { api } from "@/services/api";
 import { SignalBadge } from "@/components/Badge";
 import { Button } from "@/components/Button";
 import { Card } from "@/components/Card";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { SectionHeader } from "@/components/SectionHeader";
 import { PageSkeleton } from "@/components/Skeleton";
 import { StatCard } from "@/components/StatCard";
@@ -27,6 +28,12 @@ interface DashboardProps {
 }
 
 export function Dashboard({ portfolioName, onNavigate }: DashboardProps) {
+  const [confirmation, setConfirmation] = useState<{
+    title: string;
+    description: string;
+    confirmLabel: string;
+    onConfirm: () => void | Promise<void>;
+  } | null>(null);
   const [portfolio, setPortfolio] = useState<Portfolio | null>(null);
   const [orders, setOrders] = useState<PaperOrder[]>([]);
   const [status, setStatus] = useState<AutoTraderStatus | null>(null);
@@ -113,6 +120,38 @@ export function Dashboard({ portfolioName, onNavigate }: DashboardProps) {
     }
   };
 
+  const updateAutoStatus = async (request: () => Promise<AutoTraderStatus>) => {
+    try {
+      setStatus(await request());
+      setError("");
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Could not update auto-trading status.");
+    }
+  };
+
+  const requestAutoEnable = () => {
+    setConfirmation({
+      title: "Enable auto-trading?",
+      description:
+        "The service can evaluate its watchlist and submit simulated paper orders during configured cycles.",
+      confirmLabel: "Validate & enable",
+      onConfirm: () => updateAutoStatus(api.autoEnable),
+    });
+  };
+
+  const requestKillSwitchChange = () => {
+    if (status?.kill_switch) {
+      setConfirmation({
+        title: "Clear the kill switch?",
+        description: "Clearing this guard allows the auto-trader to place paper orders again when enabled.",
+        confirmLabel: "Validate & clear",
+        onConfirm: () => updateAutoStatus(() => api.autoKillSwitch(false)),
+      });
+      return;
+    }
+    void updateAutoStatus(() => api.autoKillSwitch(true));
+  };
+
   if (loading && !portfolio) return <PageSkeleton />;
 
   const unrealized = Number(portfolio?.unrealized_pnl ?? 0);
@@ -137,7 +176,20 @@ export function Dashboard({ portfolioName, onNavigate }: DashboardProps) {
         subtitle={`Live overview for paper account "${portfolioName}" and auto-trading guards.`}
         actions={
           <>
-            <Button variant="secondary" size="sm" onClick={handleMonitor} disabled={monitoring}>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() =>
+                setConfirmation({
+                  title: "Check protective stops?",
+                  description:
+                    "This refreshes open positions and can create simulated exit orders when stop or target levels have been crossed.",
+                  confirmLabel: "Validate & check",
+                  onConfirm: handleMonitor,
+                })
+              }
+              disabled={monitoring}
+            >
               <ShieldCheck className="h-3.5 w-3.5" />
               {monitoring ? "Checking stops…" : "Check stops"}
             </Button>
@@ -147,6 +199,20 @@ export function Dashboard({ portfolioName, onNavigate }: DashboardProps) {
             </Button>
           </>
         }
+      />
+
+      <ConfirmDialog
+        open={Boolean(confirmation)}
+        title={confirmation?.title ?? ""}
+        description={confirmation?.description ?? ""}
+        confirmLabel={confirmation?.confirmLabel}
+        onCancel={() => setConfirmation(null)}
+        onConfirm={async () => {
+          const pending = confirmation;
+          if (!pending) return;
+          await pending.onConfirm();
+          setConfirmation(null);
+        }}
       />
 
       {error && (
@@ -260,7 +326,7 @@ export function Dashboard({ portfolioName, onNavigate }: DashboardProps) {
               <Button
                 variant="secondary"
                 size="sm"
-                onClick={() => api.autoEnable().then(setStatus).catch(() => {})}
+                onClick={requestAutoEnable}
                 disabled={Boolean(status?.enabled)}
               >
                 Enable
@@ -268,7 +334,7 @@ export function Dashboard({ portfolioName, onNavigate }: DashboardProps) {
               <Button
                 variant="secondary"
                 size="sm"
-                onClick={() => api.autoDisable().then(setStatus).catch(() => {})}
+                onClick={() => void updateAutoStatus(api.autoDisable)}
                 disabled={!status?.enabled}
               >
                 Pause
@@ -278,7 +344,7 @@ export function Dashboard({ portfolioName, onNavigate }: DashboardProps) {
               <Button
                 variant="danger"
                 size="sm"
-                onClick={() => api.autoKillSwitch(!status?.kill_switch).then(setStatus).catch(() => {})}
+                onClick={requestKillSwitchChange}
               >
                 {status?.kill_switch ? "Clear kill" : "Kill switch"}
               </Button>

@@ -4,11 +4,18 @@ import { api } from "@/services/api";
 import { SignalBadge } from "@/components/Badge";
 import { Button } from "@/components/Button";
 import { Card } from "@/components/Card";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Input } from "@/components/Input";
 import { SectionHeader } from "@/components/SectionHeader";
 import type { AutoTraderDecision, AutoTraderStatus } from "@/types";
 
 export function AutoTrading() {
+  const [confirmation, setConfirmation] = useState<{
+    title: string;
+    description: string;
+    confirmLabel: string;
+    onConfirm: () => void | Promise<void>;
+  } | null>(null);
   const [status, setStatus] = useState<AutoTraderStatus | null>(null);
   const [decisions, setDecisions] = useState<AutoTraderDecision[]>([]);
   const [watchlist, setWatchlist] = useState("MSFT, AAPL, NVDA");
@@ -81,26 +88,49 @@ export function AutoTrading() {
         return;
       }
 
-      setSaving(true);
-      setMessage(null);
-      try {
-        const updated = await api.autoConfigure({
+      const save = async () => {
+        setSaving(true);
+        setMessage(null);
+        try {
+          const updated = await api.autoConfigure({
           watchlist: tickers,
           dry_run: dryRun,
           kill_switch: killSwitch,
           max_daily_trades: dailyTradeLimit,
           cooldown_minutes: cooldown,
           max_positions: positionLimit,
+          });
+          syncFromStatus(updated);
+          setMessage({ text: "Configuration saved." });
+        } catch (err: unknown) {
+          setMessage({ text: err instanceof Error ? err.message : "Config failed", isError: true });
+        } finally {
+          setSaving(false);
+        }
+      };
+
+      const clearsKillSwitch = Boolean(status?.kill_switch && !killSwitch);
+      if (!dryRun || clearsKillSwitch) {
+        setConfirmation({
+          title: clearsKillSwitch ? "Save settings and clear the kill switch?" : "Save live execution settings?",
+          description: [
+            !dryRun
+              ? "Dry run is off. A later auto-trading cycle may submit simulated paper orders when its rules allow them."
+              : "",
+            clearsKillSwitch
+              ? "Clearing the kill switch allows the auto-trader to place paper orders again when enabled."
+              : "",
+          ]
+            .filter(Boolean)
+            .join(" "),
+          confirmLabel: "Validate settings",
+          onConfirm: save,
         });
-        syncFromStatus(updated);
-        setMessage({ text: "Configuration saved." });
-      } catch (err: unknown) {
-        setMessage({ text: err instanceof Error ? err.message : "Config failed", isError: true });
-      } finally {
-        setSaving(false);
+      } else {
+        await save();
       }
     },
-    [watchlist, dryRun, killSwitch, maxDailyTrades, cooldownMinutes, maxPositions, syncFromStatus]
+    [watchlist, dryRun, killSwitch, maxDailyTrades, cooldownMinutes, maxPositions, status, syncFromStatus]
   );
 
   const runCycle = useCallback(async () => {
@@ -119,17 +149,80 @@ export function AutoTrading() {
     }
   }, [syncFromStatus]);
 
+  const performStatusAction = async (
+    request: () => Promise<AutoTraderStatus>,
+    successMessage: string
+  ) => {
+    setMessage(null);
+    try {
+      syncFromStatus(await request());
+      setMessage({ text: successMessage });
+    } catch (err: unknown) {
+      setMessage({ text: err instanceof Error ? err.message : "Could not update auto-trading status.", isError: true });
+    }
+  };
+
+  const requestEnable = () => {
+    setConfirmation({
+      title: "Enable auto-trading?",
+      description:
+        "The service can evaluate its watchlist and submit simulated paper orders during configured cycles.",
+      confirmLabel: "Validate & enable",
+      onConfirm: () => performStatusAction(api.autoEnable, "Auto-trading enabled."),
+    });
+  };
+
+  const requestKillSwitchChange = () => {
+    if (status?.kill_switch) {
+      setConfirmation({
+        title: "Clear the kill switch?",
+        description:
+          "Clearing this guard allows the auto-trader to place paper orders again when enabled.",
+        confirmLabel: "Validate & clear",
+        onConfirm: () => performStatusAction(() => api.autoKillSwitch(false), "Kill switch cleared."),
+      });
+      return;
+    }
+    void performStatusAction(() => api.autoKillSwitch(true), "Kill switch enabled.");
+  };
+
+  const requestCycle = () => {
+    setConfirmation({
+      title: "Run an auto-trading cycle?",
+      description:
+        status?.dry_run ?? dryRun
+          ? "This evaluates every configured ticker in dry-run mode and records decisions without submitting orders."
+          : "This evaluates the watchlist and may submit simulated paper orders under the configured risk controls.",
+      confirmLabel: "Validate & run cycle",
+      onConfirm: runCycle,
+    });
+  };
+
   return (
     <div className="space-y-6">
       <SectionHeader
         title="Auto Trading"
         subtitle="Automated paper execution with kill switch, cooldowns, dry-run mode, and daily limits."
         actions={
-          <Button variant="primary" size="sm" onClick={runCycle} disabled={running}>
+          <Button variant="primary" size="sm" onClick={requestCycle} disabled={running}>
             <RefreshCw className={`h-3.5 w-3.5 ${running ? "animate-spin" : ""}`} />
             {running ? "Running cycle…" : "Run analysis cycle"}
           </Button>
         }
+      />
+
+      <ConfirmDialog
+        open={Boolean(confirmation)}
+        title={confirmation?.title ?? ""}
+        description={confirmation?.description ?? ""}
+        confirmLabel={confirmation?.confirmLabel}
+        onCancel={() => setConfirmation(null)}
+        onConfirm={async () => {
+          const pending = confirmation;
+          if (!pending) return;
+          await pending.onConfirm();
+          setConfirmation(null);
+        }}
       />
 
       {message && (
@@ -165,7 +258,7 @@ export function AutoTrading() {
               <Button
                 variant="secondary"
                 size="sm"
-                onClick={() => api.autoEnable().then(syncFromStatus).catch(() => {})}
+                onClick={requestEnable}
                 disabled={Boolean(status?.enabled)}
               >
                 Enable
@@ -173,7 +266,7 @@ export function AutoTrading() {
               <Button
                 variant="secondary"
                 size="sm"
-                onClick={() => api.autoDisable().then(syncFromStatus).catch(() => {})}
+                onClick={() => void performStatusAction(api.autoDisable, "Auto-trading disabled.")}
                 disabled={!status?.enabled}
               >
                 Disable
@@ -181,7 +274,7 @@ export function AutoTrading() {
               <Button
                 variant="danger"
                 size="sm"
-                onClick={() => api.autoKillSwitch(!status?.kill_switch).then(syncFromStatus).catch(() => {})}
+                onClick={requestKillSwitchChange}
               >
                 {status?.kill_switch ? "Clear kill" : "Kill switch"}
               </Button>
