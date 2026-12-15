@@ -16,7 +16,14 @@ import type {
   SymbolSyncResponse,
   SymbolsResponse,
   SystemStatus,
+  MarketStreamState,
 } from "@/types";
+import {
+  getCachedHistory,
+  mergeLiveMarketBar,
+  setCachedHistory,
+  type MarketHistory,
+} from "@/services/historyCache";
 
 const BASE = import.meta.env.VITE_API_BASE_URL ?? "";
 
@@ -82,6 +89,87 @@ export function wsUrl(path: string, params: Record<string, string | number | boo
   return `${origin}${path}?${sp.toString()}`;
 }
 
+function subscribeMarketData(
+  ticker: string,
+  onBar: (bar: MarketBar) => void,
+  onState: (state: MarketStreamState) => void,
+  intervalSeconds = 15
+): () => void {
+  let stopped = false;
+  let socket: WebSocket | undefined;
+  let reconnectTimer: number | undefined;
+  let reconnectDelay = 1_000;
+
+  const connect = () => {
+    if (stopped) return;
+    onState(reconnectDelay === 1_000 ? "connecting" : "reconnecting");
+    try {
+      socket = new WebSocket(
+        wsUrl("/ws/market-data", {
+          tickers: ticker,
+          interval_seconds: intervalSeconds,
+        })
+      );
+      socket.addEventListener("open", () => {
+        reconnectDelay = 1_000;
+        onState("live");
+      });
+      socket.addEventListener("message", (event) => {
+        try {
+          const payload = JSON.parse(String(event.data)) as {
+            type?: string;
+            bars?: Array<MarketBar & { ticker?: string; error?: string }>;
+          };
+          if (payload.type !== "market_data" || !Array.isArray(payload.bars)) return;
+          for (const row of payload.bars) {
+            if (
+              row.ticker?.toUpperCase() !== ticker.toUpperCase() ||
+              row.error ||
+              !row.timestamp ||
+              !Number.isFinite(Date.parse(row.timestamp)) ||
+              ![row.open, row.high, row.low, row.close, row.volume].every((value) =>
+                Number.isFinite(Number(value))
+              )
+            ) {
+              continue;
+            }
+            const bar: MarketBar = {
+              timestamp: row.timestamp,
+              open: Number(row.open),
+              high: Number(row.high),
+              low: Number(row.low),
+              close: Number(row.close),
+              volume: Number(row.volume),
+            };
+            mergeLiveMarketBar(ticker, bar);
+            onBar(bar);
+          }
+        } catch {
+          // Ignore malformed messages and keep the stream connected.
+        }
+      });
+      socket.addEventListener("close", () => {
+        if (stopped) return;
+        onState("reconnecting");
+        reconnectTimer = window.setTimeout(connect, reconnectDelay);
+        reconnectDelay = Math.min(reconnectDelay * 2, 30_000);
+      });
+      socket.addEventListener("error", () => socket?.close());
+    } catch {
+      onState("reconnecting");
+      reconnectTimer = window.setTimeout(connect, reconnectDelay);
+      reconnectDelay = Math.min(reconnectDelay * 2, 30_000);
+    }
+  };
+
+  connect();
+  return () => {
+    stopped = true;
+    if (reconnectTimer !== undefined) window.clearTimeout(reconnectTimer);
+    socket?.close();
+  };
+}
+
 export const api = {
   // Health & system
   healthReady: (signal?: AbortSignal) =>
@@ -95,17 +183,27 @@ export const api = {
     options?: { timeframe?: string; start?: string; end?: string },
     signal?: AbortSignal
   ) => {
+    const cached = getCachedHistory(ticker, options);
+    if (cached && !signal?.aborted) return Promise.resolve(cached);
+
     const params = new URLSearchParams();
     if (options?.timeframe) params.set("timeframe", options.timeframe);
     if (options?.start) params.set("start", options.start);
     if (options?.end) params.set("end", options.end);
     const query = params.toString();
-    return request<{ ticker: string; count: number; data: MarketBar[] }>(
-      `/api/v1/market-data/${encodeURIComponent(ticker)}/history${query ? `?${query}` : ""}`,
+    return request<MarketHistory>(
+      "/api/v1/market-data/" +
+        encodeURIComponent(ticker) +
+        "/history" +
+        (query ? "?" + query : ""),
       undefined,
       signal
-    );
+    ).then((history) => {
+      setCachedHistory(ticker, options, history);
+      return history;
+    });
   },
+  subscribeMarketData,
   symbols: (q?: string, limit = 100, signal?: AbortSignal) =>
     request<SymbolsResponse>(
       `/api/v1/symbols?q=${encodeURIComponent(q ?? "")}&limit=${limit}`,

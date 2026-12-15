@@ -8,7 +8,16 @@ import { SectionHeader } from "@/components/SectionHeader";
 import { PageSkeleton } from "@/components/Skeleton";
 import { StatCard } from "@/components/StatCard";
 import { StockChart, type Timeframe } from "@/components/StockChart";
-import type { AutoTraderDecision, AutoTraderStatus, MarketBar, Page, PaperOrder, Portfolio } from "@/types";
+import type {
+  AutoTraderDecision,
+  AutoTraderStatus,
+  MarketBar,
+  MarketStreamState,
+  Page,
+  PaperOrder,
+  Portfolio,
+} from "@/types";
+import { mergeMarketBar } from "@/services/historyCache";
 
 const FALLBACK_TICKERS = ["MSFT", "AAPL", "NVDA"];
 
@@ -25,6 +34,7 @@ export function Dashboard({ portfolioName, onNavigate }: DashboardProps) {
   const [chartTicker, setChartTicker] = useState<string>("MSFT");
   const [chartTimeframe, setChartTimeframe] = useState<Timeframe>("1mo");
   const [chartBars, setChartBars] = useState<MarketBar[]>([]);
+  const [chartStreamState, setChartStreamState] = useState<MarketStreamState>("connecting");
   const [chartLoading, setChartLoading] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -76,6 +86,15 @@ export function Dashboard({ portfolioName, onNavigate }: DashboardProps) {
       })
       .finally(() => setChartLoading(false));
     return () => ctrl.abort();
+  }, [chartTicker, chartTimeframe]);
+
+  useEffect(() => {
+    if (!chartTicker) return;
+    return api.subscribeMarketData(
+      chartTicker,
+      (bar) => setChartBars((current) => mergeMarketBar(current, bar, chartTimeframe)),
+      setChartStreamState
+    );
   }, [chartTicker, chartTimeframe]);
 
   const handleMonitor = async () => {
@@ -197,6 +216,7 @@ export function Dashboard({ portfolioName, onNavigate }: DashboardProps) {
             timeframe={chartTimeframe}
             onTimeframeChange={setChartTimeframe}
             loading={chartLoading}
+            streamState={chartStreamState}
           />
         </Card>
 

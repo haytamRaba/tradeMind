@@ -1,5 +1,5 @@
 import React, { useId, useMemo, useState } from "react";
-import type { MarketBar } from "@/types";
+import type { MarketBar, MarketStreamState } from "@/types";
 
 type SignalColor = "buy" | "sell" | "hold";
 export type Timeframe = "1d" | "5d" | "1mo" | "3mo" | "6mo" | "1y" | "5y";
@@ -28,6 +28,7 @@ interface StockChartProps {
   timeframe?: Timeframe;
   onTimeframeChange?: (timeframe: Timeframe) => void;
   loading?: boolean;
+  streamState?: MarketStreamState;
 }
 
 const VB_W = 640;
@@ -44,6 +45,7 @@ export function StockChart({
   timeframe = "1mo",
   onTimeframeChange,
   loading = false,
+  streamState,
 }: StockChartProps) {
   const gradId = useId().replace(/:/g, "");
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
@@ -109,6 +111,29 @@ export function StockChart({
       <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
         <div className="flex flex-wrap items-baseline gap-2.5 min-w-0">
           {ticker && <span className="mono text-sm font-bold text-ink">{ticker}</span>}
+          {streamState && (
+            <span
+              className={[
+                "inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-semibold",
+                streamState === "live"
+                  ? "border-buy/30 bg-buy-soft text-buy"
+                  : "border-border bg-panel text-muted",
+              ].join(" ")}
+              aria-live="polite"
+            >
+              <span
+                className={[
+                  "h-1.5 w-1.5 rounded-full",
+                  streamState === "live" ? "bg-buy animate-pulse" : "bg-muted",
+                ].join(" ")}
+              />
+              {streamState === "live"
+                ? "Live"
+                : streamState === "connecting"
+                ? "Connecting"
+                : "Reconnecting"}
+            </span>
+          )}
           {activeBar && metrics && (
             <>
               <span className="mono text-lg font-bold tabular-nums text-ink">

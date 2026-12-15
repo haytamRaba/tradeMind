@@ -1,4 +1,5 @@
 export type Signal = "BUY" | "HOLD" | "SELL" | "INSUFFICIENT_DATA";
+export type MarketStreamState = "connecting" | "live" | "reconnecting";
 
 export type Page =
   | "dashboard"

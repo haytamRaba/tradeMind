@@ -8,7 +8,14 @@ import { SectionHeader } from "@/components/SectionHeader";
 import { Skeleton } from "@/components/Skeleton";
 import { StockChart, type Timeframe } from "@/components/StockChart";
 import { TickerSelector } from "@/components/TickerSelector";
-import type { AnalysisResponse, DeepResearchResponse, MarketBar, PaperOrder } from "@/types";
+import type {
+  AnalysisResponse,
+  DeepResearchResponse,
+  MarketBar,
+  MarketStreamState,
+  PaperOrder,
+} from "@/types";
+import { mergeMarketBar } from "@/services/historyCache";
 
 type ResearchTab = "strategies" | "rationale" | "debate" | "news" | "fundamentals";
 
@@ -26,6 +33,7 @@ export function Analysis({ initialTicker = "MSFT", portfolioName }: AnalysisProp
   const [tab, setTab] = useState<ResearchTab>("strategies");
   const [loading, setLoading] = useState(false);
   const [chartLoading, setChartLoading] = useState(false);
+  const [streamState, setStreamState] = useState<MarketStreamState>("connecting");
   const [deepLoading, setDeepLoading] = useState(false);
   const [executing, setExecuting] = useState(false);
   const [execResult, setExecResult] = useState<PaperOrder | null>(null);
@@ -75,6 +83,15 @@ export function Analysis({ initialTicker = "MSFT", portfolioName }: AnalysisProp
     return () => ctrl.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ticker]);
+
+  useEffect(() => {
+    if (!ticker) return;
+    return api.subscribeMarketData(
+      ticker,
+      (bar) => setBars((current) => mergeMarketBar(current, bar, timeframe)),
+      setStreamState
+    );
+  }, [ticker, timeframe]);
 
   const handleTimeframeChange = async (tf: Timeframe) => {
     setTimeframe(tf);
@@ -180,6 +197,7 @@ export function Analysis({ initialTicker = "MSFT", portfolioName }: AnalysisProp
                 timeframe={timeframe}
                 onTimeframeChange={handleTimeframeChange}
                 loading={chartLoading}
+                streamState={streamState}
               />
             </Card>
 
