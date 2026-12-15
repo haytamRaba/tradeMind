@@ -1,0 +1,47 @@
+"""Contracts for the isolated MAD-denominated paper-trading demo."""
+
+from typing import Literal
+
+from pydantic import BaseModel, Field, field_validator
+
+
+class DemoPolicy(BaseModel):
+    starting_balance_mad: float = Field(default=10_000, gt=0, le=100_000_000)
+    risk_per_trade_pct: float = Field(default=0.01, gt=0, le=0.05)
+    max_position_pct: float = Field(default=0.10, gt=0, le=0.50)
+    max_portfolio_exposure_pct: float = Field(default=0.50, gt=0, le=0.90)
+    max_daily_loss_pct: float = Field(default=0.03, gt=0, le=0.20)
+    max_open_positions: int = Field(default=5, ge=1, le=20)
+    max_trades_per_day: int = Field(default=10, ge=1, le=100)
+    cooldown_minutes: int = Field(default=15, ge=0, le=1440)
+    max_holding_days: int = Field(default=20, ge=1, le=365)
+    research_period: Literal["1mo", "3mo", "6mo", "1y"] = "6mo"
+
+
+class DemoInitializeRequest(BaseModel):
+    policy: DemoPolicy = Field(default_factory=DemoPolicy)
+
+
+class DemoAgentRequest(BaseModel):
+    ticker: str = Field(min_length=1, max_length=12)
+    request: str = Field(min_length=1, max_length=1000)
+    mode: Literal["teacher", "automatic"] = "teacher"
+    active: bool = False
+    validated: bool = False
+    policy: DemoPolicy = Field(default_factory=DemoPolicy)
+
+    @field_validator("ticker")
+    @classmethod
+    def normalize_ticker(cls, value: str) -> str:
+        ticker = value.strip().upper()
+        if not ticker or any(char.isspace() for char in ticker):
+            raise ValueError("A valid ticker symbol is required")
+        return ticker
+
+    @field_validator("request")
+    @classmethod
+    def trim_request(cls, value: str) -> str:
+        request = value.strip()
+        if not request:
+            raise ValueError("Describe what you want the demo agent to analyze")
+        return request
