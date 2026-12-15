@@ -4,6 +4,7 @@ import { api } from "@/services/api";
 import { SignalBadge } from "@/components/Badge";
 import { Button } from "@/components/Button";
 import { Card } from "@/components/Card";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { SectionHeader } from "@/components/SectionHeader";
 import { Skeleton } from "@/components/Skeleton";
 import { StockChart, type Timeframe } from "@/components/StockChart";
@@ -37,6 +38,7 @@ export function Analysis({ initialTicker = "MSFT", portfolioName }: AnalysisProp
   const [deepLoading, setDeepLoading] = useState(false);
   const [executing, setExecuting] = useState(false);
   const [execResult, setExecResult] = useState<PaperOrder | null>(null);
+  const [confirmTrade, setConfirmTrade] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -147,7 +149,7 @@ export function Analysis({ initialTicker = "MSFT", portfolioName }: AnalysisProp
             </Button>
             <Button
               variant="primary"
-              onClick={handleExecuteTrade}
+              onClick={() => setConfirmTrade(true)}
               disabled={executing || loading || !ticker}
             >
               <TrendingUp className="h-3.5 w-3.5" />
@@ -172,6 +174,21 @@ export function Analysis({ initialTicker = "MSFT", portfolioName }: AnalysisProp
           </div>
         )}
       </Card>
+
+      <ConfirmDialog
+        open={confirmTrade}
+        title="Execute this paper trade?"
+        description={
+          "TradeMind will run fresh research for " +
+          ticker +
+          " and may submit a simulated order to the \"" +
+          portfolioName +
+          "\" portfolio. All execution remains paper trading."
+        }
+        confirmLabel="Validate & execute"
+        onCancel={() => setConfirmTrade(false)}
+        onConfirm={handleExecuteTrade}
+      />
 
       {loading && (
         <div className="grid gap-4 lg:grid-cols-2">
