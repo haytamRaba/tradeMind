@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
-import { api, setApiKey } from "@/services/api";
+import { api, setApiKey, setModelApiKey } from "@/services/api";
 import { Sidebar, TopBar, type ConnectionState } from "@/components/Sidebar";
 import { PageSkeleton } from "@/components/Skeleton";
 import type { Page } from "@/types";
@@ -15,6 +15,7 @@ const Telegram = lazy(() => import("@/pages/Telegram").then((m) => ({ default: m
 const Settings = lazy(() => import("@/pages/Settings").then((m) => ({ default: m.Settings })));
 const Learning = lazy(() => import("@/pages/Learning").then((m) => ({ default: m.Learning })));
 const CasablancaMarket = lazy(() => import("@/pages/CasablancaMarket").then((m) => ({ default: m.CasablancaMarket })));
+const Demo = lazy(() => import("@/pages/Demo").then((m) => ({ default: m.Demo })));
 
 export default function App() {
   const [page, setPage] = useState<Page>("dashboard");
@@ -25,16 +26,21 @@ export default function App() {
   const [portfolios, setPortfolios] = useState<string[]>(["default"]);
   const [activePortfolio, setActivePortfolio] = useState<string>("default");
   const [unackAlerts, setUnackAlerts] = useState<number>(0);
-  const [apiKeyState, setApiKeyState] = useState(() => {
-    const stored = localStorage.getItem("trademind_api_key") ?? "";
-    if (stored) setApiKey(stored);
+  const [modelApiKeyState, setModelApiKeyState] = useState(() => {
+    const stored = localStorage.getItem("trademind_model_api_key") ?? "";
+    if (stored) setModelApiKey(stored);
     return stored;
   });
 
-  const handleApiKeyChange = (key: string) => {
-    setApiKeyState(key);
-    setApiKey(key);
-    localStorage.setItem("trademind_api_key", key);
+  useEffect(() => {
+    const stored = localStorage.getItem("trademind_api_key") ?? "";
+    if (stored) setApiKey(stored);
+  }, []);
+
+  const handleModelApiKeyChange = (key: string) => {
+    setModelApiKeyState(key);
+    setModelApiKey(key);
+    localStorage.setItem("trademind_model_api_key", key);
   };
 
   const refreshGlobalMeta = useCallback(async () => {
@@ -101,6 +107,7 @@ export default function App() {
             {page === "watchlist" && <Watchlist onInspectTicker={navigate} />}
             {page === "learning" && <Learning />}
             {page === "casablanca-market" && <CasablancaMarket />}
+            {page === "demo" && <Demo onNavigate={navigate} />}
             {page === "analysis" && (
               <Analysis initialTicker={selectedTicker} portfolioName={activePortfolio} />
             )}
@@ -117,8 +124,8 @@ export default function App() {
             {page === "telegram" && <Telegram portfolioName={activePortfolio} />}
             {page === "settings" && (
               <Settings
-                apiKey={apiKeyState}
-                setApiKey={handleApiKeyChange}
+                modelApiKey={modelApiKeyState}
+                setModelApiKey={handleModelApiKeyChange}
                 onNavigate={(target) => setPage(target)}
               />
             )}

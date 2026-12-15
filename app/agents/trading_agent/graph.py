@@ -7,6 +7,7 @@ from typing import Any
 from app.agents.research_agent.schemas import ResearchReport
 from app.execution.paper_trading import PaperTradingService
 from app.market_data.service import MarketDataService
+from app.risk.limits import RiskLimits
 from app.strategies.base import TradeSignal
 
 
@@ -22,7 +23,12 @@ class TradingAgent:
         self.market_data = market_data
 
     def execute(
-        self, report: ResearchReport, *, idempotency_key: str, portfolio: str = "default"
+        self,
+        report: ResearchReport,
+        *,
+        idempotency_key: str,
+        portfolio: str = "default",
+        risk_limits: RiskLimits | None = None,
     ) -> dict[str, Any]:
         if report.signal != report.decision.signal:
             raise ValueError("Research signal does not match its strategy decision")
@@ -34,6 +40,7 @@ class TradingAgent:
             take_profit=report.proposed_take_profit,
             idempotency_key=idempotency_key,
             portfolio=portfolio,
+            risk_limits=risk_limits,
         )
 
     def monitor_positions(self, portfolio: str = "default") -> dict[str, Any]:

@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from app.api.routes.agents import router as agent_router
 from app.api.routes.alerts import router as alert_router
 from app.api.routes.backtests import router as backtest_router
+from app.api.routes.demo import router as demo_router
 from app.api.routes.insights import router as insight_router
 from app.api.routes.market_data import router
 from app.api.routes.portfolios import router as portfolio_router
@@ -76,6 +77,7 @@ app.include_router(router, prefix=settings.api_v1_prefix)
 app.include_router(agent_router, prefix=settings.api_v1_prefix)
 app.include_router(symbol_router, prefix=settings.api_v1_prefix)
 app.include_router(backtest_router, prefix=settings.api_v1_prefix)
+app.include_router(demo_router, prefix=settings.api_v1_prefix)
 app.include_router(portfolio_router, prefix=settings.api_v1_prefix)
 app.include_router(alert_router, prefix=settings.api_v1_prefix)
 app.include_router(insight_router, prefix=settings.api_v1_prefix)

@@ -125,15 +125,15 @@ function readAgentNames(): Record<string, string> {
 }
 
 export function Settings({
-  apiKey,
-  setApiKey,
+  modelApiKey,
+  setModelApiKey,
   onNavigate,
 }: {
-  apiKey: string;
-  setApiKey: (key: string) => void;
+  modelApiKey: string;
+  setModelApiKey: (key: string) => void;
   onNavigate: (page: Page) => void;
 }) {
-  const [inputKey, setInputKey] = useState(apiKey);
+  const [inputKey, setInputKey] = useState(modelApiKey);
   const [saved, setSaved] = useState(false);
   const [sys, setSys] = useState<SystemStatus | null>(null);
   const [syncRes, setSyncRes] = useState<SymbolSyncResponse | null>(null);
@@ -143,8 +143,8 @@ export function Settings({
   const [agentNameError, setAgentNameError] = useState<string | null>(null);
 
   useEffect(() => {
-    setInputKey(apiKey);
-  }, [apiKey]);
+    setInputKey(modelApiKey);
+  }, [modelApiKey]);
 
   const loadStatus = useCallback(() => {
     api.systemStatus().then(setSys).catch(() => setSys(null));
@@ -156,7 +156,7 @@ export function Settings({
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
-    setApiKey(inputKey);
+    setModelApiKey(inputKey);
     setSaved(true);
     setTimeout(() => setSaved(false), 2500);
   };
@@ -194,8 +194,8 @@ export function Settings({
   return (
     <div className="space-y-6">
       <SectionHeader
-        title="Settings & System Diagnostics"
-        subtitle="Configure client API credentials, inspect backend health, and sync symbol catalog."
+        title="Configurations"
+        subtitle="Configure model access and review planned third-party connections."
         actions={
           <Button variant="secondary" size="sm" onClick={loadStatus}>
             <RefreshCw className="h-3.5 w-3.5" />
@@ -204,29 +204,48 @@ export function Settings({
         }
       />
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card header={<h2 className="h3">Backend API Key</h2>}>
-          <p className="text-xs sm:text-sm text-ink-secondary mb-4">
-            Forwarded as <code className="mono">X-API-Key</code> on HTTP requests and{" "}
-            <code className="mono">?api_key=</code> on WebSocket streams. Stored only in{" "}
-            <code className="mono">localStorage</code>.
-          </p>
-          <form onSubmit={handleSave} className="space-y-3">
-            <Input
-              label="API key"
-              type="password"
-              value={inputKey}
-              onChange={(e) => setInputKey(e.target.value)}
-              placeholder="Enter backend API_KEY…"
-            />
-            <Button type="submit" variant="primary" className="w-full">
-              <KeyRound className="h-3.5 w-3.5" />
-              Save API key
-            </Button>
-          </form>
-          {saved && <p className="mt-2 text-xs text-buy">API key saved locally.</p>}
-        </Card>
+      <Card
+        header={(
+          <div>
+            <h2 className="h2">Third-party configurations</h2>
+            <p className="mt-1 text-xs text-ink-secondary">Only model access is active in this phase. Other connections are visible as planned categories.</p>
+          </div>
+        )}
+      >
+        <div className="grid gap-3 xl:grid-cols-2">
+          <div className="rounded-md border border-buy/30 bg-buy-soft/30 p-4">
+            <div className="flex items-start justify-between gap-3">
+              <div><span className="label">Models · Active</span><h3 className="mt-1 text-sm font-semibold">OpenAI model access</h3></div>
+              <span className="badge badge-buy">Active</span>
+            </div>
+            <p className="mt-2 text-xs leading-relaxed text-ink-secondary">Your key enables model-assisted research and teacher explanations. It is kept in this browser and sent to the backend for model requests; without it, deterministic research still works.</p>
+            <form onSubmit={handleSave} className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-end">
+              <Input label="Model API key" type="password" autoComplete="off" value={inputKey} onChange={(event) => setInputKey(event.target.value)} placeholder="Enter your OpenAI API key" className="flex-1" />
+              <Button type="submit" variant="primary"><KeyRound className="h-3.5 w-3.5" />Save key</Button>
+            </form>
+            {saved && <p className="mt-2 text-xs text-buy">Model key saved in this browser.</p>}
+            <p className="mt-2 text-[10px] text-muted">Use this only with a backend you trust. HTTPS is required when sending the key over a network.</p>
+          </div>
 
+          {[
+            { title: "Notifications", services: "Telegram · Slack", description: "Message delivery, alerts, and scheduled portfolio reports." },
+            { title: "Communities", services: "Discord", description: "Community servers and discussion integrations." },
+            { title: "Bots", services: "External trading bots", description: "Connectors for third-party bot platforms. Demo trading remains available in the Demo Trading Lab." },
+            { title: "Other platforms", services: "Brokers · data providers · exports", description: "Future integrations for market data, brokerage, and portfolio tools." },
+          ].map((item) => (
+            <div key={item.title} className="rounded-md border border-border bg-panel p-4">
+              <div className="flex items-start justify-between gap-3">
+                <div><span className="label">Integrations</span><h3 className="mt-1 text-sm font-semibold">{item.title}</h3></div>
+                <span className="badge badge-muted">Coming soon</span>
+              </div>
+              <p className="mt-1 text-xs font-medium text-ink-secondary">{item.services}</p>
+              <p className="mt-2 text-xs leading-relaxed text-muted">{item.description}</p>
+            </div>
+          ))}
+        </div>
+      </Card>
+
+      <div className="grid gap-4 lg:grid-cols-2">
         <Card header={<h2 className="h3">Symbol Catalog &amp; Integrations</h2>}>
           <div className="space-y-3 text-xs">
             <div className="grid grid-cols-2 gap-2">

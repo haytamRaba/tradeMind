@@ -6,6 +6,10 @@ import type {
   AutoTraderStatus,
   BacktestResponse,
   DeepResearchResponse,
+  DemoAccount,
+  DemoAgentResult,
+  DemoMonitorResult,
+  DemoPolicy,
   PreTradeReview,
   MarketBar,
   OptimizationResponse,
@@ -29,6 +33,7 @@ import {
 const BASE = import.meta.env.VITE_API_BASE_URL ?? "";
 
 let apiKey: string | undefined;
+let modelApiKey: string | undefined;
 
 export function setApiKey(key: string) {
   apiKey = key.trim() || undefined;
@@ -38,9 +43,14 @@ export function getApiKey(): string | undefined {
   return apiKey;
 }
 
+export function setModelApiKey(key: string) {
+  modelApiKey = key.trim() || undefined;
+}
+
 function buildHeaders(extra?: HeadersInit): HeadersInit {
   const h: Record<string, string> = { "Content-Type": "application/json" };
   if (apiKey) h["X-API-Key"] = apiKey;
+  if (modelApiKey) h["X-Model-API-Key"] = modelApiKey;
   if (extra) {
     Object.assign(h, extra);
   }
@@ -259,6 +269,37 @@ export const api = {
         }),
       }
     ),
+  initializeDemo: (accountId: string, policy: DemoPolicy) =>
+    request<DemoAccount>(`/api/v1/demo/accounts/${encodeURIComponent(accountId)}/initialize`, {
+      method: "POST",
+      body: JSON.stringify({ policy }),
+    }),
+  demoAccount: (accountId: string, signal?: AbortSignal) =>
+    request<DemoAccount>(`/api/v1/demo/accounts/${encodeURIComponent(accountId)}`, undefined, signal),
+  processDemoRequest: (
+    accountId: string,
+    payload: {
+      ticker: string;
+      request: string;
+      request_id: string;
+      mode: "teacher" | "automatic";
+      active: boolean;
+      validated: boolean;
+      policy: DemoPolicy;
+    }
+  ) =>
+    request<DemoAgentResult>(`/api/v1/demo/accounts/${encodeURIComponent(accountId)}/process`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  monitorDemo: (
+    accountId: string,
+    payload: { mode: "teacher" | "automatic"; active: boolean; validated: boolean; policy: DemoPolicy }
+  ) =>
+    request<DemoMonitorResult>(`/api/v1/demo/accounts/${encodeURIComponent(accountId)}/monitor`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
 
   // Paper trading & portfolios
   portfolio: (portfolio = "default", signal?: AbortSignal) =>

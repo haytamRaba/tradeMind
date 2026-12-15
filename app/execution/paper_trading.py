@@ -18,6 +18,7 @@ from app.portfolio.correlation import max_pairwise_correlation
 from app.risk.limits import RiskLimits
 from app.risk.position_sizing import PositionSizer
 from app.risk.risk_validator import RiskRejected, RiskValidator
+from app.risk.limits import RiskLimits
 from app.strategies.base import TradeSignal
 
 ZERO = Decimal("0")
@@ -65,6 +66,7 @@ class PaperTradingService:
         idempotency_key: str,
         portfolio: str = "default",
         quantity: Decimal | None = None,
+        risk_limits: RiskLimits | None = None,
     ) -> dict[str, Any]:
         symbol = ticker.strip().upper()
         side = signal.value
@@ -135,7 +137,12 @@ class PaperTradingService:
                     )
                     return self._serialize_order(rejected, symbol, account.cash)
             try:
-                quantity = self.risk.validate_buy(
+                validator = (
+                    RiskValidator(risk_limits, self.risk.sizer)
+                    if risk_limits is not None
+                    else self.risk
+                )
+                quantity = validator.validate_buy(
                     equity=equity,
                     cash=account.cash,
                     entry_price=price,

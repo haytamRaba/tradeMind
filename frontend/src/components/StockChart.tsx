@@ -29,6 +29,7 @@ interface StockChartProps {
   onTimeframeChange?: (timeframe: Timeframe) => void;
   loading?: boolean;
   streamState?: MarketStreamState;
+  currencyLabel?: string;
 }
 
 const VB_W = 640;
@@ -46,6 +47,7 @@ export function StockChart({
   onTimeframeChange,
   loading = false,
   streamState,
+  currencyLabel = "$",
 }: StockChartProps) {
   const gradId = useId().replace(/:/g, "");
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
@@ -137,7 +139,7 @@ export function StockChart({
           {activeBar && metrics && (
             <>
               <span className="mono text-lg font-bold tabular-nums text-ink">
-                ${activeBar.close.toFixed(2)}
+                {currencyLabel}{activeBar.close.toFixed(2)}
               </span>
               <span
                 className={`mono text-xs font-semibold tabular-nums ${
@@ -195,7 +197,7 @@ export function StockChart({
             viewBox={`0 0 ${VB_W} ${height}`}
             className="w-full h-auto block select-none touch-none"
             role="img"
-            aria-label={`${ticker ?? "Price"} chart: $${metrics.last.toFixed(2)}`}
+            aria-label={`${ticker ?? "Price"} chart: ${currencyLabel}${metrics.last.toFixed(2)}`}
             onPointerMove={handlePointerMove}
             onPointerLeave={() => setHoverIdx(null)}
           >
