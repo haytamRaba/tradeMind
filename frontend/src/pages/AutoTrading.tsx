@@ -48,19 +48,49 @@ export function AutoTrading() {
   const applyConfig = useCallback(
     async (e: React.FormEvent) => {
       e.preventDefault();
+      const tickers = Array.from(
+        new Set(
+          watchlist
+            .split(",")
+            .map((ticker) => ticker.trim().toUpperCase())
+            .filter(Boolean)
+        )
+      );
+      const dailyTradeLimit = Number(maxDailyTrades);
+      const cooldown = Number(cooldownMinutes);
+      const positionLimit = Number(maxPositions);
+
+      if (tickers.length === 0 || tickers.length > 25) {
+        setMessage({ text: "Enter between 1 and 25 unique ticker symbols.", isError: true });
+        return;
+      }
+      if (tickers.some((ticker) => !/^[A-Z0-9.^=-]{1,12}$/.test(ticker))) {
+        setMessage({ text: "Ticker symbols can use letters, numbers, dots, hyphens, ^, or = (up to 12 characters).", isError: true });
+        return;
+      }
+      if (!Number.isInteger(dailyTradeLimit) || dailyTradeLimit < 1 || dailyTradeLimit > 1000) {
+        setMessage({ text: "Maximum daily trades must be a whole number from 1 to 1000.", isError: true });
+        return;
+      }
+      if (!Number.isInteger(cooldown) || cooldown < 0 || cooldown > 10080) {
+        setMessage({ text: "Cooldown must be a whole number from 0 to 10080 minutes.", isError: true });
+        return;
+      }
+      if (!Number.isInteger(positionLimit) || positionLimit < 1 || positionLimit > 1000) {
+        setMessage({ text: "Maximum positions must be a whole number from 1 to 1000.", isError: true });
+        return;
+      }
+
       setSaving(true);
       setMessage(null);
       try {
         const updated = await api.autoConfigure({
-          watchlist: watchlist
-            .split(",")
-            .map((t) => t.trim().toUpperCase())
-            .filter(Boolean),
+          watchlist: tickers,
           dry_run: dryRun,
           kill_switch: killSwitch,
-          max_daily_trades: Math.max(1, parseInt(maxDailyTrades, 10) || 5),
-          cooldown_minutes: Math.max(0, parseInt(cooldownMinutes, 10) || 60),
-          max_positions: Math.max(1, parseInt(maxPositions, 10) || 10),
+          max_daily_trades: dailyTradeLimit,
+          cooldown_minutes: cooldown,
+          max_positions: positionLimit,
         });
         syncFromStatus(updated);
         setMessage({ text: "Configuration saved." });
@@ -173,6 +203,9 @@ export function AutoTrading() {
                   label="Max daily trades"
                   type="number"
                   min={1}
+                  max={1000}
+                  step={1}
+                  required
                   value={maxDailyTrades}
                   onChange={(e) => setMaxDailyTrades(e.target.value)}
                 />
@@ -180,6 +213,9 @@ export function AutoTrading() {
                   label="Cooldown (min)"
                   type="number"
                   min={0}
+                  max={10080}
+                  step={1}
+                  required
                   value={cooldownMinutes}
                   onChange={(e) => setCooldownMinutes(e.target.value)}
                 />
@@ -187,6 +223,9 @@ export function AutoTrading() {
                   label="Max positions"
                   type="number"
                   min={1}
+                  max={1000}
+                  step={1}
+                  required
                   value={maxPositions}
                   onChange={(e) => setMaxPositions(e.target.value)}
                 />
