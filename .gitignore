@@ -47,3 +47,6 @@ graphify-out/
 *.db
 *.sqlite
 *.log
+
+# Local technical manual
+/xlop.md
