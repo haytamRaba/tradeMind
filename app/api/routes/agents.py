@@ -16,8 +16,19 @@ from app.agents.trading_agent.schemas import (
 from app.api.dependencies import get_research_agent, get_trading_agent
 from app.api.routes.market_data import _raise_market_data_error
 from app.api.schemas.agents import TradingRunResponse
+from app.portfolio.paper_performance import paper_performance
 
 router = APIRouter()
+
+
+@router.get("/paper-trading/performance", tags=["paper trading"])
+def get_paper_performance(
+    portfolio: str = "default", agent: TradingAgent = Depends(get_trading_agent)
+) -> dict:
+    try:
+        return paper_performance(agent.paper_trading, portfolio)
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
 @router.post(

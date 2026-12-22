@@ -20,6 +20,7 @@ class PaperOrderResponse(BaseModel):
     stop_loss: Decimal | None = None
     take_profit: Decimal | None = None
     realized_pnl: Decimal
+    fee: Decimal = Decimal("0")
     cash_after: Decimal | None = None
     idempotency_key: str
     message: str
@@ -39,6 +40,7 @@ class PositionSummary(BaseModel):
 
 class PaperPortfolioResponse(BaseModel):
     name: str
+    currency: str = "USD"
     starting_cash: Decimal
     cash: Decimal
     equity: Decimal
