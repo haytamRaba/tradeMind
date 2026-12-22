@@ -16,6 +16,7 @@ from app.api.routes.agents import router as agent_router
 from app.api.routes.alerts import router as alert_router
 from app.api.routes.backtests import router as backtest_router
 from app.api.routes.demo import router as demo_router
+from app.api.routes.limit_orders import router as limit_orders_router
 from app.api.routes.insights import router as insight_router
 from app.api.routes.morocco_market import router as morocco_market_router
 from app.api.routes.market_data import router
@@ -31,6 +32,7 @@ from app.middleware.logging import CorrelationIDMiddleware, setup_logging
 from app.middleware.metrics import setup_metrics
 from app.middleware.security import add_security_middleware
 from app.scheduler.research import ScheduledResearchRunner
+from app.scheduler.paper_limits import PaperLimitRunner
 
 settings = get_settings()
 
@@ -43,10 +45,13 @@ async def lifespan(app: FastAPI):
     """Start opt-in background jobs and stop them cleanly on shutdown."""
     scheduler = ScheduledResearchRunner(settings)
     scheduler.start()
+    paper_limits = PaperLimitRunner(settings)
+    paper_limits.start()
     app.state.scheduler = scheduler
     try:
         yield
     finally:
+        await paper_limits.stop()
         await scheduler.stop()
 
 
@@ -79,6 +84,7 @@ app.include_router(agent_router, prefix=settings.api_v1_prefix)
 app.include_router(symbol_router, prefix=settings.api_v1_prefix)
 app.include_router(backtest_router, prefix=settings.api_v1_prefix)
 app.include_router(demo_router, prefix=settings.api_v1_prefix)
+app.include_router(limit_orders_router, prefix=settings.api_v1_prefix)
 app.include_router(portfolio_router, prefix=settings.api_v1_prefix)
 app.include_router(alert_router, prefix=settings.api_v1_prefix)
 app.include_router(insight_router, prefix=settings.api_v1_prefix)

@@ -105,6 +105,11 @@ class PaperTradingService:
         target = Decimal(str(take_profit)) if take_profit is not None else None
         if price <= 0:
             raise ValueError("Entry price must be positive")
+        requested_quantity = Decimal(quantity) if quantity is not None else None
+        if requested_quantity is not None and (
+            requested_quantity <= 0 or requested_quantity != requested_quantity.to_integral_value()
+        ):
+            raise ValueError("Order quantity must be a positive whole number")
 
         account = self.portfolios.get_or_create(
             portfolio, Decimal(str(self.settings.paper_initial_cash))
@@ -181,6 +186,8 @@ class PaperTradingService:
                     total_exposure=total_exposure,
                     realized_pnl_today=self.orders.realized_pnl_today(account.id),
                 )
+                if requested_quantity is not None:
+                    quantity = min(quantity, requested_quantity)
             except RiskRejected as exc:
                 rejected = self._reject(
                     account.id, stock.id, side, price, stop, target, idempotency_key, str(exc)

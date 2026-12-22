@@ -225,6 +225,49 @@ class PaperOrder(Base):
     )
 
 
+class PaperLimitOrder(Base):
+    """A resting limit instruction, separate from its executed paper orders."""
+
+    __tablename__ = "paper_limit_orders"
+
+    id: Mapped[int] = mc(Integer, primary_key=True, autoincrement=True)
+    portfolio_id: Mapped[int] = mc(ForeignKey("paper_portfolios.id", ondelete="CASCADE"), index=True)
+    stock_id: Mapped[int] = mc(ForeignKey("stocks.id", ondelete="CASCADE"), index=True)
+    client_key: Mapped[str] = mc(String(64), nullable=False)
+    side: Mapped[str] = mc(String(4), nullable=False)
+    status: Mapped[str] = mc(String(10), nullable=False, default="OPEN")
+    quantity: Mapped[Decimal] = mc(Numeric(20, 8), nullable=False)
+    filled_quantity: Mapped[Decimal] = mc(Numeric(20, 8), nullable=False, default=Decimal("0"))
+    limit_price: Mapped[Decimal] = mc(Numeric(20, 8), nullable=False)
+    stop_loss: Mapped[Decimal | None] = mc(Numeric(20, 8), nullable=True)
+    take_profit: Mapped[Decimal | None] = mc(Numeric(20, 8), nullable=True)
+    created_at: Mapped[datetime] = mc(DateTimeUTC(), default=lambda: datetime.now(timezone.utc), nullable=False)
+    reason: Mapped[str | None] = mc(Text, nullable=True)
+
+    __table_args__ = (
+        UniqueConstraint("portfolio_id", "client_key", name="uq_paper_limit_client_key"),
+        CheckConstraint("side IN ('BUY', 'SELL')", name="valid_paper_limit_side"),
+        CheckConstraint("status IN ('OPEN', 'PARTIAL', 'FILLED', 'CANCELLED', 'REJECTED')", name="valid_paper_limit_status"),
+        CheckConstraint("quantity > 0 AND filled_quantity >= 0 AND filled_quantity <= quantity", name="valid_paper_limit_quantity"),
+        CheckConstraint("limit_price > 0", name="positive_paper_limit_price"),
+    )
+
+
+class PaperLimitExecution(Base):
+    """Link a limit instruction to each fill and the bar that supplied liquidity."""
+
+    __tablename__ = "paper_limit_executions"
+
+    id: Mapped[int] = mc(Integer, primary_key=True, autoincrement=True)
+    limit_order_id: Mapped[int] = mc(ForeignKey("paper_limit_orders.id", ondelete="CASCADE"), index=True)
+    paper_order_id: Mapped[int] = mc(ForeignKey("paper_orders.id", ondelete="CASCADE"), unique=True)
+    bar_timestamp: Mapped[datetime] = mc(DateTimeUTC(), nullable=False)
+    quantity: Mapped[Decimal] = mc(Numeric(20, 8), nullable=False)
+    __table_args__ = (
+        UniqueConstraint("limit_order_id", "bar_timestamp", name="uq_paper_limit_bar"),
+    )
+
+
 class Alert(Base):
     """A persisted operational or trading alert for the dashboard."""
 
