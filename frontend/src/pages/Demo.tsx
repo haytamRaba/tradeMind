@@ -3,7 +3,6 @@ import {
   Activity,
   Bot,
   CheckCircle2,
-  GraduationCap,
   Play,
   Radar,
   RefreshCw,
@@ -534,7 +533,6 @@ export function Demo({ onNavigate }: DemoProps) {
         </Card>
       </div>
 
-      <p className="flex items-center gap-2 text-[10px] leading-relaxed text-muted"><GraduationCap size={14} />Teacher mode explains retrieved evidence before asking for action validation. Automatic mode is limited to this demo paper account; it does not represent investment advice or live execution.</p>
     </div>
   );
 }

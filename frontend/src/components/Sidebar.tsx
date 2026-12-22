@@ -56,7 +56,6 @@ export function Sidebar({
   setCollapsed,
   mobileOpen,
   setMobileOpen,
-  connection,
   unackAlerts,
 }: SidebarProps) {
   useEffect(() => {
@@ -141,24 +140,7 @@ export function Sidebar({
         })}
       </nav>
 
-      <div className="border-t border-border px-3.5 py-3 shrink-0">
-        <div className="flex items-center gap-2 text-xs">
-          <div
-            className={`status-dot ${
-              connection === "ready" ? "live" : connection === "offline" ? "offline" : ""
-            }`}
-          />
-          {(!collapsed || isMobile) && (
-            <span className="text-ink-secondary truncate">
-              {connection === "ready"
-                ? "API connected"
-                : connection === "offline"
-                ? "API unreachable"
-                : "Checking API…"}
-            </span>
-          )}
-        </div>
-      </div>
+
     </div>
   );
 
