@@ -177,12 +177,23 @@ def process_demo_request(
     if request.mode == "teacher" and request.active:
         # Teacher mode remains confirmation-gated even if automatic mode was enabled earlier.
         request.active = False
+    if request.agent_role == "research" and (request.validated or request.mode == "automatic"):
+        raise HTTPException(status_code=409, detail="The research agent cannot submit paper orders")
+    if request.agent_role == "trading" and request.validated and (
+        not request.expected_signal or not request.reference_price_usd
+    ):
+        raise HTTPException(status_code=409, detail="Review the signal and reference price before validating")
 
     try:
+        profile_options = (
+            {"strategy_profile": request.strategy_profile}
+            if request.strategy_profile != "consensus" else {}
+        )
         report = research_agent.run(
             request.ticker,
             period=request.policy.research_period,
             interval="1d",
+            **profile_options,
         )
     except Exception as exc:
         _raise_market_data_error(exc)
@@ -223,6 +234,10 @@ def process_demo_request(
 
     execution = None
     if request.mode == "automatic" or request.validated:
+        if request.expected_signal and report.signal.value != request.expected_signal:
+            raise HTTPException(status_code=409, detail="The signal changed. Review a fresh analysis before validating.")
+        if request.reference_price_usd and abs(report.latest_price - request.reference_price_usd) / request.reference_price_usd > 0.01:
+            raise HTTPException(status_code=409, detail="The price moved more than 1%. Review a fresh analysis before validating.")
         if request.mode == "teacher" and not request.validated:
             raise HTTPException(status_code=409, detail="Validate the teacher-mode plan before execution")
         if request.mode == "automatic" and not request.active:

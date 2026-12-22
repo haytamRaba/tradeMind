@@ -30,6 +30,10 @@ class DemoAgentRequest(BaseModel):
     mode: Literal["teacher", "automatic"] = "teacher"
     active: bool = False
     validated: bool = False
+    strategy_profile: Literal["consensus", "trend", "reversion"] = "consensus"
+    agent_role: Literal["research", "teacher", "trading"] = "teacher"
+    expected_signal: Literal["BUY", "SELL"] | None = None
+    reference_price_usd: float | None = Field(default=None, gt=0)
     policy: DemoPolicy = Field(default_factory=DemoPolicy)
 
     @field_validator("ticker")

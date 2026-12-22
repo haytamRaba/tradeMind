@@ -6,6 +6,7 @@ from app.agents.research_agent.nodes import build_research_report
 from app.agents.research_agent.schemas import ResearchReport
 from app.agents.shared.llm import ResearchNarrator
 from app.market_data.service import MarketDataService
+from app.strategies.strategy_engine import StrategyEngine
 
 
 class ResearchAgent:
@@ -20,7 +21,8 @@ class ResearchAgent:
         self.narrator = narrator
 
     def run(
-        self, ticker: str, *, period: str = "6mo", interval: str = "1d"
+        self, ticker: str, *, period: str = "6mo", interval: str = "1d",
+        strategy_profile: str = "consensus",
     ) -> ResearchReport:
         fetched = self.market_data.fetch_and_store(
             ticker, period=period, interval=interval
@@ -29,6 +31,7 @@ class ResearchAgent:
             ticker,
             fetched["data"],
             fetched["issues"],
+            strategy_engine=StrategyEngine.for_profile(strategy_profile),
         )
         interpretation, source = self.narrator.interpret(report)
         return report.model_copy(

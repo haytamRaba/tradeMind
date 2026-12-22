@@ -41,6 +41,18 @@ class StrategyEngine:
             VolumeWeightedStrategy(),
         ]
 
+    @classmethod
+    def for_profile(cls, profile: str) -> "StrategyEngine":
+        profiles = {
+            "trend": ("moving_average_crossover", "macd_momentum", "trend_following", "volume_weighted"),
+            "reversion": ("rsi_mean_reversion", "bollinger_bands"),
+        }
+        if profile == "consensus":
+            return cls()
+        if profile not in profiles:
+            raise ValueError("Unknown strategy profile")
+        return cls([STRATEGY_REGISTRY[name]() for name in profiles[profile]])
+
     def evaluate(
         self, latest_price: float, indicators: dict[str, float | None]
     ) -> StrategyDecision:
