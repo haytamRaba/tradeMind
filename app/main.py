@@ -17,6 +17,7 @@ from app.api.routes.alerts import router as alert_router
 from app.api.routes.backtests import router as backtest_router
 from app.api.routes.demo import router as demo_router
 from app.api.routes.insights import router as insight_router
+from app.api.routes.morocco_market import router as morocco_market_router
 from app.api.routes.market_data import router
 from app.api.routes.portfolios import router as portfolio_router
 from app.api.routes.stream import router as stream_router
@@ -81,6 +82,7 @@ app.include_router(demo_router, prefix=settings.api_v1_prefix)
 app.include_router(portfolio_router, prefix=settings.api_v1_prefix)
 app.include_router(alert_router, prefix=settings.api_v1_prefix)
 app.include_router(insight_router, prefix=settings.api_v1_prefix)
+app.include_router(morocco_market_router, prefix=settings.api_v1_prefix)
 app.include_router(stream_router, prefix=settings.api_v1_prefix)
 app.include_router(telegram_router, prefix=settings.api_v1_prefix)
 app.include_router(analysis_router, prefix=settings.api_v1_prefix)
