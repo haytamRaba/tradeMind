@@ -2,6 +2,9 @@ import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { api, setApiKey, setModelApiKey } from "@/services/api";
 import { Sidebar, TopBar, type ConnectionState } from "@/components/Sidebar";
 import { PageSkeleton } from "@/components/Skeleton";
+import {
+  PlatformGuide, guidePage, guideStepForPage, readGuidePreferences, saveGuidePreferences,
+} from "@/components/PlatformGuide";
 import type { Page } from "@/types";
 
 const Dashboard = lazy(() => import("@/pages/Dashboard").then((m) => ({ default: m.Dashboard })));
@@ -26,11 +29,18 @@ export default function App() {
   const [portfolios, setPortfolios] = useState<string[]>(["default"]);
   const [activePortfolio, setActivePortfolio] = useState<string>("default");
   const [unackAlerts, setUnackAlerts] = useState<number>(0);
+  const [guidePreferences, setGuidePreferences] = useState(readGuidePreferences);
+  const [guideOpen, setGuideOpen] = useState(() => guidePreferences.enabled && !guidePreferences.completed);
+  const [guideStep, setGuideStep] = useState(0);
   const [modelApiKeyState, setModelApiKeyState] = useState(() => {
     const stored = localStorage.getItem("trademind_model_api_key") ?? "";
     if (stored) setModelApiKey(stored);
     return stored;
   });
+
+  useEffect(() => {
+    saveGuidePreferences(guidePreferences);
+  }, [guidePreferences]);
 
   useEffect(() => {
     const stored = localStorage.getItem("trademind_api_key") ?? "";
@@ -74,13 +84,44 @@ export default function App() {
   const navigate = useCallback((target: Page, ticker?: string) => {
     if (ticker) setSelectedTicker(ticker.toUpperCase());
     setPage(target);
+    if (guideOpen) {
+      const step = guideStepForPage(target);
+      if (step >= 0) setGuideStep(step);
+    }
+  }, [guideOpen]);
+
+  const closeGuide = useCallback(() => {
+    setGuideOpen(false);
+    setGuidePreferences((current) => ({ ...current, completed: true }));
   }, []);
+
+  const setGuideEnabled = (enabled: boolean) => {
+    setGuidePreferences((current) => ({ ...current, enabled, ...(enabled ? { completed: false } : {}) }));
+    if (!enabled) setGuideOpen(false);
+    else {
+      setGuideStep(0);
+      setPage("dashboard");
+      setGuideOpen(true);
+    }
+  };
+
+  const replayGuide = () => {
+    setGuidePreferences({ enabled: true, completed: false });
+    setGuideStep(0);
+    setPage("dashboard");
+    setGuideOpen(true);
+  };
+
+  const stepGuide = (step: number) => {
+    setGuideStep(step);
+    setPage(guidePage(step));
+  };
 
   return (
     <div className="flex min-h-screen bg-paper text-ink">
       <Sidebar
         page={page}
-        setPage={setPage}
+        setPage={navigate}
         collapsed={collapsed}
         setCollapsed={setCollapsed}
         mobileOpen={mobileOpen}
@@ -126,12 +167,16 @@ export default function App() {
               <Settings
                 modelApiKey={modelApiKeyState}
                 setModelApiKey={handleModelApiKeyChange}
-                onNavigate={(target) => setPage(target)}
+                onNavigate={navigate}
+                guideEnabled={guidePreferences.enabled}
+                onGuideEnabledChange={setGuideEnabled}
+                onReplayGuide={replayGuide}
               />
             )}
           </Suspense>
         </main>
       </div>
+      {guideOpen && <PlatformGuide step={guideStep} onStep={stepGuide} onClose={closeGuide} />}
     </div>
   );
 }

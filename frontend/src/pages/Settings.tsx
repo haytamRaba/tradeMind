@@ -128,10 +128,16 @@ export function Settings({
   modelApiKey,
   setModelApiKey,
   onNavigate,
+  guideEnabled,
+  onGuideEnabledChange,
+  onReplayGuide,
 }: {
   modelApiKey: string;
   setModelApiKey: (key: string) => void;
   onNavigate: (page: Page) => void;
+  guideEnabled: boolean;
+  onGuideEnabledChange: (enabled: boolean) => void;
+  onReplayGuide: () => void;
 }) {
   const [inputKey, setInputKey] = useState(modelApiKey);
   const [saved, setSaved] = useState(false);
@@ -203,6 +209,17 @@ export function Settings({
           </Button>
         }
       />
+
+      <Card header={<h2 className="h2">Platform guide</h2>}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <label className="flex items-start gap-3">
+            <input type="checkbox" className="mt-1 h-4 w-4 accent-buy" checked={guideEnabled} onChange={(event) => onGuideEnabledChange(event.target.checked)} />
+            <span><span className="block text-sm font-semibold">Enable guided overview</span>
+              <span className="mt-1 block text-xs text-ink-secondary">Show the walkthrough on a first visit or start it when enabled. This preference is saved in this browser.</span></span>
+          </label>
+          <Button variant="secondary" size="sm" onClick={onReplayGuide}>Replay guide</Button>
+        </div>
+      </Card>
 
       <Card
         header={(
