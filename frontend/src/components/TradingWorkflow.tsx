@@ -151,8 +151,8 @@ export function TradingWorkflow({ ticker, setTicker, requestText, setRequestText
 
   const canTrade = Boolean(result && (result.signal === "BUY" || result.signal === "SELL"));
   const requiresAction = agent !== "research" && canTrade;
-  const stop = result?.analysis.proposed_stop_loss ? result.analysis.proposed_stop_loss * result.usd_mad_rate : null;
-  const target = result?.analysis.proposed_take_profit ? result.analysis.proposed_take_profit * result.usd_mad_rate : null;
+  const stop = result?.analysis.proposed_stop_loss ? result.analysis.proposed_stop_loss * (result.quote_to_mad_rate ?? result.usd_mad_rate) : null;
+  const target = result?.analysis.proposed_take_profit ? result.analysis.proposed_take_profit * (result.quote_to_mad_rate ?? result.usd_mad_rate) : null;
   const position = account?.positions.find((item) => item.ticker === result?.ticker);
   const price = result?.price_mad ?? 0;
   const riskPerShare = stop && price > stop ? price - stop : 0;

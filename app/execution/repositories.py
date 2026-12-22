@@ -17,7 +17,7 @@ class PaperPortfolioRepository:
     def __init__(self, session: Session) -> None:
         self.session = session
 
-    def get_or_create(self, name: str, initial_cash: Decimal) -> PaperPortfolio:
+    def get_or_create(self, name: str, initial_cash: Decimal, currency: str | None = None) -> PaperPortfolio:
         """Create a named paper account once, then lock it for order updates."""
         name = name.strip().lower()
         if not name or len(name) > 48:
@@ -31,7 +31,7 @@ class PaperPortfolioRepository:
             insert = sqlite_insert if self.session.get_bind().dialect.name == "sqlite" else postgres_insert
             self.session.execute(
                 insert(PaperPortfolio)
-                .values(name=name, starting_cash=initial_cash, cash=initial_cash)
+                .values(name=name, starting_cash=initial_cash, cash=initial_cash, currency=currency or "USD")
                 .on_conflict_do_nothing(index_elements=["name"])
             )
             self.session.flush()
@@ -42,12 +42,14 @@ class PaperPortfolioRepository:
             )
         if existing is None:
             raise RuntimeError(f"Paper portfolio '{name}' could not be created")
+        if currency and existing.currency != currency:
+            raise ValueError("Portfolio currency does not match the requested currency")
         return existing
 
     def get_default(self, initial_cash: Decimal) -> PaperPortfolio:
         return self.get_or_create("default", initial_cash)
 
-    def create(self, name: str, starting_cash: Decimal) -> PaperPortfolio:
+    def create(self, name: str, starting_cash: Decimal, currency: str = "USD") -> PaperPortfolio:
         """Create a new named account, rejecting duplicate names."""
         name = name.strip().lower()
         if not name or len(name) > 48:
@@ -60,7 +62,7 @@ class PaperPortfolioRepository:
         if existing is not None:
             raise ValueError(f"portfolio '{name}' already exists")
         account = PaperPortfolio(
-            name=name, starting_cash=starting_cash, cash=starting_cash
+            name=name, starting_cash=starting_cash, cash=starting_cash, currency=currency
         )
         self.session.add(account)
         self.session.flush()

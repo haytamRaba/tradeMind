@@ -151,6 +151,7 @@ class PaperPortfolio(Base):
 
     id: Mapped[int] = mc(Integer, primary_key=True, autoincrement=True)
     name: Mapped[str] = mc(String(48), unique=True, nullable=False)
+    currency: Mapped[str] = mc(String(3), default="USD", server_default="USD", nullable=False)
     starting_cash: Mapped[Decimal] = mc(Numeric(20, 4), nullable=False)
     cash: Mapped[Decimal] = mc(Numeric(20, 4), nullable=False)
     created_at: Mapped[datetime] = mc(

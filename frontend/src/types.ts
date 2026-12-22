@@ -195,6 +195,8 @@ export interface DemoAgentResult {
   price_usd: number;
   price_mad: number;
   usd_mad_rate: number;
+  quote_currency?: string;
+  quote_to_mad_rate?: number;
   rationale: string;
   analysis: DeepResearchResponse["report"];
   review: PreTradeReview;

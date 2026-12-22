@@ -1,5 +1,6 @@
 from datetime import datetime, timezone
 from decimal import Decimal
+from types import SimpleNamespace
 
 from app.config import Settings
 from app.database.models import HistoricalPrice
@@ -128,3 +129,49 @@ def test_protective_stop_closes_position_at_latest_stored_bar(db_session):
     assert len(exits) == 1
     assert "stop crossed" in exits[0]["message"].lower()
     assert trader.get_portfolio()["positions"] == []
+
+
+def test_mad_portfolio_converts_prices_and_marks_without_double_conversion(db_session):
+    add_stock_and_bar(db_session, price=10)
+    provider = SimpleNamespace(fetch_latest=lambda symbol: {"close": 10})
+    trader = PaperTradingService(
+        db_session, settings=Settings(paper_initial_cash=10_000), fx_provider=provider
+    )
+    trader.create_portfolio("demo-test", 10_000, currency="MAD")
+    order = trader.execute(
+        ticker="MSFT", signal=TradeSignal.BUY, entry_price=10, stop_loss=9,
+        take_profit=13, idempotency_key="mad-buy", portfolio="demo-test",
+    )
+    assert order["quantity"] == Decimal("10")
+    assert trader.get_portfolio("demo-test")["cash"] == Decimal("9000")
+
+    add_stock_and_bar(db_session, timestamp=datetime(2025, 1, 2, tzinfo=timezone.utc), price=11)
+    provider = SimpleNamespace(fetch_latest=lambda symbol: {"close": 12})
+    trader = PaperTradingService(
+        db_session, settings=Settings(paper_initial_cash=10_000), fx_provider=provider
+    )
+    snapshot = trader.get_portfolio("demo-test")
+    assert snapshot["currency"] == "MAD"
+    assert snapshot["positions"][0]["latest_price"] == Decimal("132")
+    assert snapshot["equity"] == Decimal("10320")
+    assert snapshot["unrealized_pnl"] == Decimal("320")
+    sell = trader.execute(
+        ticker="MSFT", signal=TradeSignal.SELL, entry_price=132, stop_loss=None,
+        take_profit=None, idempotency_key="mad-sell", portfolio="demo-test", price_currency="MAD",
+    )
+    assert sell["realized_pnl"] == Decimal("320")
+    assert trader.get_portfolio("demo-test")["cash"] == Decimal("10320")
+
+
+def test_missing_fx_quote_prevents_order(db_session):
+    import pytest
+
+    add_stock_and_bar(db_session, price=10)
+    trader = service(db_session)
+    trader.create_portfolio("demo-test", 10_000, currency="MAD")
+    with pytest.raises(ValueError, match="FX quote is required"):
+        trader.execute(
+            ticker="MSFT", signal=TradeSignal.BUY, entry_price=10, stop_loss=9,
+            take_profit=13, idempotency_key="missing-fx", portfolio="demo-test",
+        )
+    assert trader.get_portfolio("demo-test")["cash"] == Decimal("10000")

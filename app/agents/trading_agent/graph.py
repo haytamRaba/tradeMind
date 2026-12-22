@@ -29,6 +29,7 @@ class TradingAgent:
         idempotency_key: str,
         portfolio: str = "default",
         risk_limits: RiskLimits | None = None,
+        price_currency: str | None = None,
     ) -> dict[str, Any]:
         if report.signal != report.decision.signal:
             raise ValueError("Research signal does not match its strategy decision")
@@ -41,6 +42,7 @@ class TradingAgent:
             idempotency_key=idempotency_key,
             portfolio=portfolio,
             risk_limits=risk_limits,
+            price_currency=price_currency,
         )
 
     def monitor_positions(self, portfolio: str = "default") -> dict[str, Any]:
@@ -69,6 +71,6 @@ class TradingAgent:
         return self.paper_trading.list_portfolios()
 
     def create_portfolio(
-        self, name: str, starting_cash: float | None = None
+        self, name: str, starting_cash: float | None = None, *, currency: str = "USD"
     ) -> dict[str, Any]:
-        return self.paper_trading.create_portfolio(name, starting_cash)
+        return self.paper_trading.create_portfolio(name, starting_cash, currency=currency)

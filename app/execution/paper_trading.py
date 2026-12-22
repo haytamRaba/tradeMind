@@ -13,6 +13,7 @@ from app.config import Settings, get_settings
 from app.database.models import PaperOrder, PaperPosition, Stock
 from app.database.repositories import HistoricalPriceRepository, StockRepository
 from app.execution.broker_interface import BrokerFill, BrokerInterface
+from app.execution.currency import CurrencyConverter
 from app.execution.repositories import PaperOrderRepository, PaperPortfolioRepository
 from app.portfolio.correlation import max_pairwise_correlation
 from app.risk.limits import RiskLimits
@@ -44,6 +45,7 @@ class PaperTradingService:
         *,
         settings: Settings | None = None,
         broker: BrokerInterface | None = None,
+        fx_provider=None,
     ) -> None:
         self.session = session
         self.settings = settings or get_settings()
@@ -52,6 +54,7 @@ class PaperTradingService:
         self.stocks = StockRepository(session)
         self.prices = HistoricalPriceRepository(session)
         self.broker = broker or PaperBroker()
+        self.currencies = CurrencyConverter(fx_provider)
         self.risk = RiskValidator(RiskLimits.from_settings(self.settings), PositionSizer())
         self.alerts = AlertService(session, settings=self.settings)
 
@@ -67,6 +70,7 @@ class PaperTradingService:
         portfolio: str = "default",
         quantity: Decimal | None = None,
         risk_limits: RiskLimits | None = None,
+        price_currency: str | None = None,
     ) -> dict[str, Any]:
         symbol = ticker.strip().upper()
         side = signal.value
@@ -96,10 +100,18 @@ class PaperTradingService:
         stock = self.stocks.get_by_symbol(symbol)
         if stock is None:
             raise ValueError(f"No stored market data exists for '{symbol}'")
+        source_currency = price_currency or stock.currency
+        if not source_currency:
+            raise ValueError(f"Quote currency is unknown for '{symbol}'")
+        rate = self.currencies.rate(source_currency, account.currency)
+        price *= rate
+        stop = stop * rate if stop is not None else None
+        target = target * rate if target is not None else None
         prior = self.orders.get_by_key(idempotency_key)
         if prior is not None:
             if (
-                prior.stock_id != stock.id
+                prior.portfolio_id != account.id
+                or prior.stock_id != stock.id
                 or prior.side != side
                 or prior.stop_loss != stop
                 or prior.take_profit != target
@@ -109,7 +121,7 @@ class PaperTradingService:
 
         positions = self.portfolios.positions(account.id)
         position = next((item for item, linked_stock in positions if linked_stock.id == stock.id), None)
-        marks = self._position_marks(positions, symbol, price)
+        marks = self._position_marks(positions, symbol, price, account_currency=account.currency)
         equity = account.cash + sum((item["market_value"] for item in marks), ZERO)
         total_exposure = sum((item["market_value"] for item in marks), ZERO)
         current_mark = next((item for item in marks if item["ticker"] == symbol), None)
@@ -261,11 +273,12 @@ class PaperTradingService:
             portfolio, Decimal(str(self.settings.paper_initial_cash))
         )
         positions = self.portfolios.positions(account.id)
-        marks = self._position_marks(positions)
+        marks = self._position_marks(positions, account_currency=account.currency)
         exposure = sum((item["market_value"] for item in marks), ZERO)
         unrealized = sum((item["unrealized_pnl"] for item in marks), ZERO)
         return {
             "name": account.name,
+            "currency": account.currency,
             "starting_cash": account.starting_cash,
             "cash": account.cash,
             "equity": account.cash + exposure,
@@ -301,7 +314,9 @@ class PaperTradingService:
             latest = self.prices.get_latest(stock.symbol, limit=1)
             if not latest:
                 continue
-            price = Decimal(str(latest[0].close))
+            if not stock.currency:
+                continue
+            price = self.currencies.convert(Decimal(str(latest[0].close)), stock.currency, account.currency)
             stop = Decimal(position.stop_loss)
             target = Decimal(position.take_profit) if position.take_profit is not None else None
             reason = "Protective stop crossed by the latest stored bar." if price <= stop else None
@@ -318,6 +333,7 @@ class PaperTradingService:
                 take_profit=None,
                 idempotency_key=f"protect-{position.id}-{timestamp}"[:64],
                 portfolio=portfolio,
+                price_currency=account.currency,
             )
             result["message"] = reason
             severity = "WARNING" if "stop" in reason.lower() else "INFO"
@@ -349,11 +365,11 @@ class PaperTradingService:
         return summaries
 
     def create_portfolio(
-        self, name: str, starting_cash: float | None = None
+        self, name: str, starting_cash: float | None = None, *, currency: str = "USD"
     ) -> dict[str, Any]:
         """Create a named paper portfolio with its own cash and positions."""
         cash = Decimal(str(starting_cash or self.settings.paper_initial_cash))
-        account = self.portfolios.create(name, cash)
+        account = self.portfolios.create(name, cash, currency=currency)
         return self.get_portfolio(account.name)
 
     def _correlation_violation(
@@ -384,15 +400,19 @@ class PaperTradingService:
         positions: list[tuple[PaperPosition, Any]],
         focus_ticker: str | None = None,
         focus_price: Decimal | None = None,
+        *,
+        account_currency: str = "USD",
     ) -> list[dict[str, Any]]:
         marks = []
         for position, stock in positions:
             latest = self.prices.get_latest(stock.symbol, limit=1)
+            if latest and not stock.currency:
+                raise ValueError(f"Quote currency is unknown for '{stock.symbol}'")
             market_price = (
                 focus_price
                 if focus_ticker == stock.symbol and focus_price is not None
-                else Decimal(str(latest[0].close))
-                if latest
+                else self.currencies.convert(Decimal(str(latest[0].close)), stock.currency, account_currency)
+                if latest and stock.currency
                 else Decimal(position.average_entry_price)
             )
             quantity = Decimal(position.quantity)

@@ -85,6 +85,8 @@ class DemoProcessResponse(BaseModel):
     price_usd: float
     price_mad: float
     usd_mad_rate: float
+    quote_currency: str = "USD"
+    quote_to_mad_rate: float = 1
     rationale: str
     analysis: dict
     review: dict

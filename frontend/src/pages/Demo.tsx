@@ -171,7 +171,7 @@ export function Demo({ onNavigate }: DemoProps) {
     setNotice("");
     try {
       const next = await api.processDemoRequest(accountId, payload);
-      fxRateRef.current = next.usd_mad_rate;
+      fxRateRef.current = next.quote_to_mad_rate ?? next.usd_mad_rate;
       setResult(next);
       setPendingProcess(payload.mode === "teacher" && !payload.validated && ["BUY", "SELL"].includes(next.signal) ? payload : null);
       if (next.execution) {
@@ -308,7 +308,7 @@ export function Demo({ onNavigate }: DemoProps) {
   };
 
   const runBacktest = async () => {
-    const rate = result?.usd_mad_rate ?? account?.usd_mad_rate;
+    const rate = result?.quote_to_mad_rate ?? result?.usd_mad_rate ?? account?.usd_mad_rate;
     if (!rate) {
       setError("Run a research request first so the backtest can convert your DH balance into the ticker quote currency.");
       return;
@@ -503,7 +503,7 @@ export function Demo({ onNavigate }: DemoProps) {
             <div className="mb-4 grid gap-2 sm:grid-cols-3">
               <div className="panel p-2.5"><span className="label">Reference price</span><p className="mono mt-1 font-semibold">{mad(result.price_mad)}</p></div>
               <div className="panel p-2.5"><span className="label">USD/MAD rate</span><p className="mono mt-1 font-semibold">{result.usd_mad_rate.toFixed(4)}</p></div>
-              <div className="panel p-2.5"><span className="label">Stop / target</span><p className="mono mt-1 text-xs">{result.analysis.proposed_stop_loss ? mad(result.analysis.proposed_stop_loss * result.usd_mad_rate) : "—"} / {result.analysis.proposed_take_profit ? mad(result.analysis.proposed_take_profit * result.usd_mad_rate) : "—"}</p></div>
+              <div className="panel p-2.5"><span className="label">Stop / target</span><p className="mono mt-1 text-xs">{result.analysis.proposed_stop_loss ? mad(result.analysis.proposed_stop_loss * (result.quote_to_mad_rate ?? result.usd_mad_rate)) : "—"} / {result.analysis.proposed_take_profit ? mad(result.analysis.proposed_take_profit * (result.quote_to_mad_rate ?? result.usd_mad_rate)) : "—"}</p></div>
             </div>
             <StockChart bars={bars} ticker={result.ticker} timeframe={timeframe} onTimeframeChange={selectTimeframe} signal={result.signal.toLowerCase() === "buy" ? "buy" : result.signal.toLowerCase() === "sell" ? "sell" : "hold"} streamState={streamState} currencyLabel="DH " height={230} />
             <div className="mt-4 rounded border border-border bg-panel p-3 text-xs leading-relaxed text-ink-secondary">{result.review.summary}</div>

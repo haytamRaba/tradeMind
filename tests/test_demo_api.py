@@ -47,6 +47,7 @@ def test_demo_request_in_teacher_mode_only_returns_a_plan():
     trading = Mock()
     trading.list_portfolios.return_value = [{"name": "demo-abcdef0123456789"}]
     trading.market_data.provider.fetch_latest.return_value = {"close": 10.1}
+    trading.paper_trading.stocks.get_by_symbol.return_value = SimpleNamespace(currency="USD")
     narrator = Mock(spec=StructuredNarrator)
     narrator.request_json.return_value = None
 
@@ -114,7 +115,7 @@ def test_demo_account_is_created_with_ten_thousand_mad_by_default():
     assert response.status_code == 200
     assert response.json()["currency"] == "MAD"
     assert response.json()["starting_balance"] == 10_000
-    trading.create_portfolio.assert_called_once_with("demo-abcdef0123456789", 10_000)
+    trading.create_portfolio.assert_called_once_with("demo-abcdef0123456789", 10_000, currency="MAD")
 
 
 def test_demo_monitor_needs_activation_or_teacher_validation():
@@ -144,6 +145,7 @@ def test_validated_teacher_plan_submits_only_mad_converted_paper_prices():
     debate.from_report.return_value = build_debate(report)
     paper = Mock()
     paper.settings = Settings()
+    paper.stocks.get_by_symbol.return_value = SimpleNamespace(currency="USD")
     paper.portfolios.get_or_create.return_value = SimpleNamespace(id=7)
     paper.orders.list_recent.return_value = []
     trading = Mock()

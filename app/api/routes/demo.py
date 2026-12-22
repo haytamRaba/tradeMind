@@ -81,7 +81,7 @@ def _account_snapshot(
     exposure = Decimal("0")
     unrealized = Decimal("0")
     for raw in snapshot["positions"]:
-        latest = mad(raw["latest_price"], rate)
+        latest = Decimal(str(raw["latest_price"]))
         quantity = Decimal(str(raw["quantity"]))
         average = Decimal(str(raw["average_entry_price"]))
         market_value = quantity * latest
@@ -129,7 +129,7 @@ def initialize_demo_account(
     existing = next((p for p in agent.list_portfolios() if p["name"] == portfolio), None)
     if existing is None:
         try:
-            agent.create_portfolio(portfolio, request.policy.starting_balance_mad)
+            agent.create_portfolio(portfolio, request.policy.starting_balance_mad, currency="MAD")
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
     return _account_snapshot(
@@ -229,21 +229,31 @@ def process_demo_request(
     provider = trading_agent.market_data.provider
     try:
         rate = usd_mad_rate(provider)
+        stock = trading_agent.paper_trading.stocks.get_by_symbol(report.ticker)
+        if stock is None or not stock.currency:
+            raise ValueError("The instrument quote currency is unavailable")
+        quote_currency = stock.currency.upper()
+        quote_rate = (
+            rate if quote_currency == "USD" else
+            Decimal("1") if quote_currency == "MAD" else
+            trading_agent.paper_trading.currencies.rate(quote_currency, "MAD")
+        )
     except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"Could not retrieve USD/MAD conversion quote: {exc}") from exc
+        raise HTTPException(status_code=502, detail=f"Could not convert the instrument quote to MAD: {exc}") from exc
 
     execution = None
     if request.mode == "automatic" or request.validated:
         if request.expected_signal and report.signal.value != request.expected_signal:
             raise HTTPException(status_code=409, detail="The signal changed. Review a fresh analysis before validating.")
-        if request.reference_price_usd and abs(report.latest_price - request.reference_price_usd) / request.reference_price_usd > 0.01:
+        current_usd = mad(report.latest_price, quote_rate) / rate
+        if request.reference_price_usd and abs(current_usd - Decimal(str(request.reference_price_usd))) / Decimal(str(request.reference_price_usd)) > Decimal("0.01"):
             raise HTTPException(status_code=409, detail="The price moved more than 1%. Review a fresh analysis before validating.")
         if request.mode == "teacher" and not request.validated:
             raise HTTPException(status_code=409, detail="Validate the teacher-mode plan before execution")
         if request.mode == "automatic" and not request.active:
             raise HTTPException(status_code=409, detail="Automatic demo mode is not active")
         paper = trading_agent.paper_trading
-        account = paper.portfolios.get_or_create(portfolio, Decimal(str(request.policy.starting_balance_mad)))
+        account = paper.portfolios.get_or_create(portfolio, Decimal(str(request.policy.starting_balance_mad)), currency="MAD")
         now = datetime.now(timezone.utc)
         recent = paper.orders.list_recent(account.id, limit=500)
         todays = [order for order in recent if order.created_at.date() == now.date() and order.status == "FILLED"]
@@ -259,9 +269,9 @@ def process_demo_request(
         limits = demo_risk_limits(request.policy, paper.settings)
         converted_report = report.model_copy(
             update={
-                "latest_price": float(mad(report.latest_price, rate)),
-                "proposed_stop_loss": float(mad(report.proposed_stop_loss, rate)) if report.proposed_stop_loss else None,
-                "proposed_take_profit": float(mad(report.proposed_take_profit, rate)) if report.proposed_take_profit else None,
+                "latest_price": float(mad(report.latest_price, quote_rate)),
+                "proposed_stop_loss": float(mad(report.proposed_stop_loss, quote_rate)) if report.proposed_stop_loss else None,
+                "proposed_take_profit": float(mad(report.proposed_take_profit, quote_rate)) if report.proposed_take_profit else None,
             }
         )
         key = hashlib.sha256(f"{account_id.lower()}:{request.request_id}".encode()).hexdigest()
@@ -271,6 +281,7 @@ def process_demo_request(
                 idempotency_key=key,
                 portfolio=portfolio,
                 risk_limits=limits,
+                price_currency="MAD",
             )
         except Exception as exc:
             _raise_market_data_error(exc)
@@ -280,9 +291,11 @@ def process_demo_request(
         "ticker": report.ticker,
         "mode": request.mode,
         "signal": report.signal.value,
-        "price_usd": report.latest_price,
-        "price_mad": float(mad(report.latest_price, rate)),
+        "price_usd": float(mad(report.latest_price, quote_rate) / rate),
+        "price_mad": float(mad(report.latest_price, quote_rate)),
         "usd_mad_rate": float(rate),
+        "quote_currency": quote_currency,
+        "quote_to_mad_rate": float(quote_rate),
         "rationale": rationale.thesis,
         "analysis": report.model_dump(mode="json"),
         "review": review.model_dump(mode="json"),
@@ -310,7 +323,7 @@ def monitor_demo_account(
         raise HTTPException(status_code=404, detail="Demo account has not been initialized")
 
     paper = agent.paper_trading
-    account = paper.portfolios.get_or_create(portfolio, Decimal(str(request.policy.starting_balance_mad)))
+    account = paper.portfolios.get_or_create(portfolio, Decimal(str(request.policy.starting_balance_mad)), currency="MAD")
     positions = paper.portfolios.positions(account.id)
     recent_orders = paper.orders.list_recent(account.id, limit=500)
     now = datetime.now(timezone.utc)
@@ -325,7 +338,10 @@ def monitor_demo_account(
     for position, stock in positions:
         try:
             latest = agent.market_data.fetch_latest_and_store(stock.symbol)["data"][-1]
-            price_mad = mad(latest["close"], rate)
+            if not stock.currency:
+                raise ValueError("The instrument quote currency is unavailable")
+            quote_rate = rate if stock.currency.upper() == "USD" else paper.currencies.rate(stock.currency, "MAD")
+            price_mad = mad(latest["close"], quote_rate)
             checked.append(stock.symbol)
             stop = Decimal(position.stop_loss)
             target = Decimal(position.take_profit) if position.take_profit is not None else None
@@ -368,6 +384,7 @@ def monitor_demo_account(
                 idempotency_key=key,
                 portfolio=portfolio,
                 quantity=Decimal(position.quantity),
+                price_currency="MAD",
             )
             exits.append({"ticker": stock.symbol, "reason": reason, "held_days": held_days, "order": result})
         except Exception as exc:

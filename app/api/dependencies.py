@@ -47,7 +47,7 @@ def get_trading_agent(
     market_data: MarketDataService = Depends(get_market_data_service),
 ) -> TradingAgent:
     return TradingAgent(
-        paper_trading=PaperTradingService(session),
+        paper_trading=PaperTradingService(session, fx_provider=market_data.provider),
         market_data=market_data,
     )
 
