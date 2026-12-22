@@ -1,4 +1,4 @@
-name: CI
+name: my_continous
 
 on:
   push:

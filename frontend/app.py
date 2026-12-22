@@ -5,8 +5,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-# Ensure the project root (tradeMind/) is on sys.path so that `frontend`
-# package imports work no matter the working directory Streamlit runs from.
+
 _ROOT = Path(__file__).resolve().parent.parent
 if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
@@ -31,8 +30,7 @@ def main():
     with st.sidebar:
         st.header("⚙️ Configuration")
 
-        # API Key input. Seed it from .env so the browser WebSocket (which
-        # cannot reuse the HTTP client's headers) can authenticate too.
+
         if "api_key" not in st.session_state and settings.api_key:
             st.session_state["api_key"] = settings.api_key
         st.text_input(
