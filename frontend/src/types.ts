@@ -288,10 +288,32 @@ export interface PaperOrder {
   stop_loss: number | null;
   take_profit: number | null;
   realized_pnl: number;
+  fee?: number;
   cash_after: number | null;
   idempotency_key: string;
   message: string;
   replayed: boolean;
+}
+
+export interface PaperPerformance {
+  portfolio: string;
+  currency: string;
+  starting_cash: number;
+  equity: number;
+  total_return_pct: number;
+  unrealized_pnl: number;
+  realized_pnl: number;
+  fees: number;
+  filled_orders: number;
+  rejected_orders: number;
+  closed_sales: number;
+  winning_sales: number;
+  losing_sales: number;
+  win_rate_pct: number | null;
+  profit_factor: number | null;
+  realized_max_drawdown_pct: number;
+  realized_curve: Array<{ timestamp: string; equity: number }>;
+  valuation_warnings: string[];
 }
 
 export interface RebalanceResponse {

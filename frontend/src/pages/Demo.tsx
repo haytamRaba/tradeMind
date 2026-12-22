@@ -21,6 +21,7 @@ import { StockChart, type Timeframe } from "@/components/StockChart";
 import { TickerSelector } from "@/components/TickerSelector";
 import { MoroccoMarketView } from "@/components/MoroccoMarketView";
 import { TradingWorkflow } from "@/components/TradingWorkflow";
+import { PaperTradingReview } from "@/components/PaperTradingReview";
 import { mergeMarketBar } from "@/services/historyCache";
 import type {
   AutoTraderDecision,
@@ -439,6 +440,9 @@ export function Demo({ onNavigate }: DemoProps) {
       />
 
       <MoroccoMarketView />
+
+      {account && <PaperTradingReview portfolio={account.portfolio}
+        refreshToken={`${result?.execution?.order_id ?? ""}:${account.cash}:${monitorResult?.exits.length ?? 0}`} />}
 
       <ConfirmDialog
         open={Boolean(confirm)}

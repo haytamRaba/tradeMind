@@ -14,6 +14,7 @@ import type {
   MarketBar,
   OptimizationResponse,
   PaperOrder,
+  PaperPerformance,
   Portfolio,
   PortfolioSummary,
   RebalanceResponse,
@@ -310,6 +311,11 @@ export const api = {
     }),
 
   // Paper trading & portfolios
+  paperPerformance: (portfolio: string, signal?: AbortSignal) =>
+    request<PaperPerformance>(
+      `/api/v1/paper-trading/performance?portfolio=${encodeURIComponent(portfolio)}`,
+      undefined, signal
+    ),
   portfolio: (portfolio = "default", signal?: AbortSignal) =>
     request<Portfolio>(
       `/api/v1/paper-trading/portfolio?portfolio=${encodeURIComponent(portfolio)}`,
