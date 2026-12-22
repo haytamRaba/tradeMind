@@ -182,6 +182,10 @@ function subscribeMarketData(
 }
 
 export const api = {
+  moroccoMarket: (signal?: AbortSignal) =>
+    request<import("@/components/MoroccoMarketView").MoroccoMarket>("/api/v1/morocco/market", undefined, signal),
+  moroccoNews: (category: "overview" | "economics", signal?: AbortSignal) =>
+    request<import("@/components/MoroccoMarketView").MoroccoNews>(`/api/v1/morocco/news/${category}`, undefined, signal),
   // Health & system
   healthReady: (signal?: AbortSignal) =>
     request<{ status: string; database: string; auth_required?: boolean }>("/health/ready", undefined, signal),

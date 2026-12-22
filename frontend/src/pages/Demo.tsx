@@ -20,6 +20,7 @@ import { SectionHeader } from "@/components/SectionHeader";
 import { SignalBadge } from "@/components/Badge";
 import { StockChart, type Timeframe } from "@/components/StockChart";
 import { TickerSelector } from "@/components/TickerSelector";
+import { MoroccoMarketView } from "@/components/MoroccoMarketView";
 import { mergeMarketBar } from "@/services/historyCache";
 import type {
   AutoTraderDecision,
@@ -398,7 +399,8 @@ export function Demo({ onNavigate }: DemoProps) {
   if (!initialized) {
     return (
       <div className="space-y-6">
-        <SectionHeader title="Demo trading lab" subtitle="Create a private-by-browser simulated trading account. The default starting balance is 10,000 DH." />
+        <SectionHeader title="Trading lab" subtitle="Create a private-by-browser simulated trading account. The default starting balance is 10,000 DH." />
+        <MoroccoMarketView />
         <Card className="max-w-3xl" header={<h2 className="h3">Set up your demo account</h2>}>
           <div className="grid gap-4 sm:grid-cols-2">
             <Input label="Starting balance (DH)" type="number" min="100" max="100000000" step="100" value={String(policy.starting_balance_mad)} onChange={(event) => updateNumber("starting_balance_mad", event.target.value)} />
@@ -415,10 +417,12 @@ export function Demo({ onNavigate }: DemoProps) {
   return (
     <div className="space-y-6">
       <SectionHeader
-        title="Demo trading lab"
+        title="Trading lab"
         subtitle="Ask the agent to analyze a ticker, learn from its reasoning, and validate simulated actions in DH."
         actions={<Button variant="secondary" size="sm" onClick={newAccount}><RefreshCw className="h-3.5 w-3.5" />New demo account</Button>}
       />
+
+      <MoroccoMarketView />
 
       <ConfirmDialog
         open={Boolean(confirm)}
