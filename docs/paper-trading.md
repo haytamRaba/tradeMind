@@ -18,3 +18,21 @@ The background matcher checks open instructions every 60 seconds by default. Set
 This is a bar-based simulation. It does not model exchange queues or reserve cash and shares for open instructions. Orders can remain open when no eligible bar or volume is available. Each fill is recorded in the paper order ledger.
 
 Run database migrations with `alembic upgrade head` before starting the updated API.
+
+## Casablanca sessions
+
+The simulator uses the Africa/Casablanca time zone and the exchange's published
+[cash-market hours](https://www.casablanca-bourse.com/market-data/horaires-cotation-comptant).
+It requires verified daily settings for Moroccan instruments. Configure these
+environment variables with JSON values using current exchange notices and instrument data.
+
+- `CASA_TRADING_CALENDAR` maps ISO dates to `regular`, `ramadan` or `closed`.
+- `CASA_TRADING_GROUPS` maps ticker symbols to exchange groups such as `01` or `03`.
+- `CASA_PRICE_BANDS` maps ISO dates to ticker mappings of lower and upper price bounds in MAD.
+
+Unconfigured dates, groups and price bands prevent execution. Continuous
+trading starts after the maximum opening-fixing delay. Fixing groups require
+an identified `casa_fixing` bar from a future auction-data integration.
+The current Yahoo feed does not supply verified auction prints, so those
+orders remain open. Exchange suspensions and dynamic reservation thresholds
+require additional exchange data and are not simulated.

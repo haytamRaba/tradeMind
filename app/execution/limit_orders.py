@@ -7,6 +7,7 @@ from hashlib import sha256
 from sqlalchemy import func, select
 
 from app.database.models import PaperLimitExecution, PaperLimitOrder, PaperPortfolio, Stock
+from app.execution.casablanca import is_casablanca, validate_execution
 from app.execution.paper_trading import PaperTradingService
 from app.strategies.base import TradeSignal
 
@@ -127,6 +128,16 @@ class LimitOrderService:
             order.side == "SELL" and estimate.price < order.limit_price
         ):
             return self.serialize(order)
+        if is_casablanca(stock):
+            try:
+                quote_to_account = self.paper.currencies.rate(stock.currency, account.currency)
+                validate_execution(
+                    stock=stock, timestamp=bar.timestamp, quote_price=estimate.price / quote_to_account,
+                    settings=self.paper.settings, source=bar.source,
+                )
+            except ValueError as exc:
+                order.reason = str(exc)
+                return self.serialize(order)
         used = self.session.scalar(
             select(func.coalesce(func.sum(PaperLimitExecution.quantity), 0))
             .join(PaperLimitOrder, PaperLimitOrder.id == PaperLimitExecution.limit_order_id)
@@ -141,11 +152,13 @@ class LimitOrderService:
             ticker=stock.symbol, signal=TradeSignal(order.side), entry_price=reference,
             stop_loss=order.stop_loss, take_profit=order.take_profit, quantity=quantity,
             idempotency_key=key, portfolio=account.name, price_currency=account.currency,
+            execution_timestamp=bar.timestamp, quote_source=bar.source,
         )
         if result["status"] != "FILLED":
             order.status = "REJECTED"
             order.reason = result["message"]
         else:
+            order.reason = None
             filled = Decimal(result["quantity"])
             self.session.add(PaperLimitExecution(
                 limit_order_id=order.id, paper_order_id=result["order_id"],

@@ -21,6 +21,7 @@ from __future__ import annotations
 
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 from sqlalchemy.engine import URL
 
 from pydantic import Field, SecretStr, field_validator
@@ -86,6 +87,13 @@ class Settings(BaseSettings):
     paper_limit_matching_enabled: bool = Field(default=True, validation_alias="PAPER_LIMIT_MATCHING_ENABLED")
     paper_limit_matching_seconds: int = Field(default=60, ge=15, validation_alias="PAPER_LIMIT_MATCHING_SECONDS")
     paper_limit_max_bar_age_hours: int = Field(default=96, ge=1, le=168, validation_alias="PAPER_LIMIT_MAX_BAR_AGE_HOURS")
+    casa_trading_calendar: dict[str, Literal["regular", "ramadan", "closed"]] = Field(
+        default_factory=dict, validation_alias="CASA_TRADING_CALENDAR"
+    )
+    casa_trading_groups: dict[str, str] = Field(default_factory=dict, validation_alias="CASA_TRADING_GROUPS")
+    casa_price_bands: dict[str, dict[str, tuple[float, float]]] = Field(
+        default_factory=dict, validation_alias="CASA_PRICE_BANDS"
+    )
     max_risk_per_trade_pct: float = Field(default=0.01, validation_alias="MAX_RISK_PER_TRADE_PCT")
     max_position_pct: float = Field(default=0.10, validation_alias="MAX_POSITION_PCT")
     max_portfolio_exposure_pct: float = Field(default=0.50, validation_alias="MAX_PORTFOLIO_EXPOSURE_PCT")

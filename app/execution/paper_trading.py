@@ -13,6 +13,7 @@ from app.config import Settings, get_settings
 from app.database.models import PaperOrder, PaperPosition, Stock
 from app.database.repositories import HistoricalPriceRepository, StockRepository
 from app.execution.broker_interface import BrokerFill, BrokerInterface
+from app.execution.casablanca import is_casablanca, validate_execution
 from app.execution.currency import CurrencyConverter
 from app.execution.repositories import PaperOrderRepository, PaperPortfolioRepository
 from app.portfolio.correlation import max_pairwise_correlation
@@ -83,6 +84,8 @@ class PaperTradingService:
         quantity: Decimal | None = None,
         risk_limits: RiskLimits | None = None,
         price_currency: str | None = None,
+        execution_timestamp: datetime | None = None,
+        quote_source: str | None = None,
     ) -> dict[str, Any]:
         symbol = ticker.strip().upper()
         side = signal.value
@@ -135,6 +138,16 @@ class PaperTradingService:
             ):
                 raise ValueError("idempotency_key was already used for a different order")
             return self._serialize_order(prior, symbol, account.cash, replayed=True)
+
+        if is_casablanca(stock):
+            estimate = self.broker.estimate_market_order(
+                side=side, quantity=Decimal("1"), reference_price=price
+            )
+            quote_to_account = self.currencies.rate(stock.currency, account.currency)
+            validate_execution(
+                stock=stock, timestamp=execution_timestamp or datetime.now(timezone.utc),
+                quote_price=estimate.price / quote_to_account, settings=self.settings, source=quote_source,
+            )
 
         positions = self.portfolios.positions(account.id)
         position = next((item for item, linked_stock in positions if linked_stock.id == stock.id), None)
