@@ -290,6 +290,10 @@ export const api = {
       active: boolean;
       validated: boolean;
       policy: DemoPolicy;
+      strategy_profile?: "consensus" | "trend" | "reversion";
+      agent_role?: "research" | "teacher" | "trading";
+      expected_signal?: "BUY" | "SELL";
+      reference_price_usd?: number;
     }
   ) =>
     request<DemoAgentResult>(`/api/v1/demo/accounts/${encodeURIComponent(accountId)}/process`, {

@@ -21,6 +21,7 @@ import { SignalBadge } from "@/components/Badge";
 import { StockChart, type Timeframe } from "@/components/StockChart";
 import { TickerSelector } from "@/components/TickerSelector";
 import { MoroccoMarketView } from "@/components/MoroccoMarketView";
+import { TradingWorkflow } from "@/components/TradingWorkflow";
 import { mergeMarketBar } from "@/services/historyCache";
 import type {
   AutoTraderDecision,
@@ -182,8 +183,10 @@ export function Demo({ onNavigate }: DemoProps) {
       } else {
         setNotice("Analysis complete. The current signal does not call for an order.");
       }
+      return next;
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "The demo agent could not process this request");
+      return null;
     } finally {
       setBusy(false);
     }
@@ -211,7 +214,12 @@ export function Demo({ onNavigate }: DemoProps) {
 
   const validatePlan = async () => {
     if (!pendingProcess) return;
-    await runRequest({ ...pendingProcess, validated: true });
+    await runRequest({
+      ...pendingProcess,
+      validated: true,
+      ...(result && (result.signal === "BUY" || result.signal === "SELL")
+        ? { expected_signal: result.signal, reference_price_usd: result.price_usd } : {}),
+    });
   };
 
   const monitor = async (validated: boolean) => {
@@ -420,6 +428,15 @@ export function Demo({ onNavigate }: DemoProps) {
         title="Trading lab"
         subtitle="Ask the agent to analyze a ticker, learn from its reasoning, and validate simulated actions in DH."
         actions={<Button variant="secondary" size="sm" onClick={newAccount}><RefreshCw className="h-3.5 w-3.5" />New demo account</Button>}
+      />
+
+      <TradingWorkflow
+        ticker={ticker} setTicker={setTicker} requestText={requestText} setRequestText={setRequestText}
+        policy={policy} account={account} savePolicy={savePolicy} onRun={async (payload) => {
+          const next = await runRequest(payload);
+          setPendingProcess(null);
+          return next;
+        }} createRequestId={newAccountId}
       />
 
       <MoroccoMarketView />
