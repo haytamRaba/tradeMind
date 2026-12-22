@@ -59,7 +59,7 @@ def test_market_data_research_trade_and_monitor_pipeline():
         market_data = MarketDataService(provider=provider, session=session)
         research = ResearchAgent(market_data, ResearchNarrator(None, "unused"))
         paper_trading = PaperTradingService(
-            session, settings=Settings(paper_initial_cash=100_000)
+            session, settings=Settings(paper_spread_bps=0, paper_slippage_bps=0, paper_fee_bps=0, paper_initial_cash=100_000)
         )
         trading = TradingAgent(paper_trading, market_data)
 

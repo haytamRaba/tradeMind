@@ -80,6 +80,9 @@ class Settings(BaseSettings):
     api_key: SecretStr | None = Field(default=None, validation_alias="API_KEY")
 
     paper_initial_cash: float = Field(default=100_000, validation_alias="PAPER_INITIAL_CASH")
+    paper_spread_bps: float = Field(default=10, ge=0, le=1000, validation_alias="PAPER_SPREAD_BPS")
+    paper_slippage_bps: float = Field(default=5, ge=0, le=1000, validation_alias="PAPER_SLIPPAGE_BPS")
+    paper_fee_bps: float = Field(default=5, ge=0, le=1000, validation_alias="PAPER_FEE_BPS")
     max_risk_per_trade_pct: float = Field(default=0.01, validation_alias="MAX_RISK_PER_TRADE_PCT")
     max_position_pct: float = Field(default=0.10, validation_alias="MAX_POSITION_PCT")
     max_portfolio_exposure_pct: float = Field(default=0.50, validation_alias="MAX_PORTFOLIO_EXPOSURE_PCT")

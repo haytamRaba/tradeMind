@@ -201,6 +201,7 @@ class PaperOrder(Base):
     status: Mapped[str] = mc(String(10), nullable=False)
     quantity: Mapped[Decimal] = mc(Numeric(20, 8), nullable=False)
     execution_price: Mapped[Decimal] = mc(Numeric(20, 8), nullable=False)
+    fee: Mapped[Decimal] = mc(Numeric(20, 8), nullable=False, default=Decimal("0"), server_default="0")
     stop_loss: Mapped[Decimal | None] = mc(Numeric(20, 8), nullable=True)
     take_profit: Mapped[Decimal | None] = mc(Numeric(20, 8), nullable=True)
     realized_pnl: Mapped[Decimal] = mc(Numeric(20, 4), nullable=False, default=Decimal("0"))

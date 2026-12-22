@@ -59,7 +59,7 @@ def add_stock_and_bars(session, *, ticker="MSFT", count=60, start_price=100, tre
 
 def make_trader_and_agents(session):
     """Create paper trading service and agents for testing."""
-    settings = Settings(paper_initial_cash=100_000)
+    settings = Settings(paper_spread_bps=0, paper_slippage_bps=0, paper_fee_bps=0, paper_initial_cash=100_000)
     market_data = MarketDataService(provider=YahooFinanceProvider(), session=session)
     narrator = ResearchNarrator(None, "gpt-6.2-sol")
     research_agent = ResearchAgent(market_data=market_data, narrator=narrator)
@@ -247,7 +247,7 @@ def test_daily_loss_limit_enforcement(db_session):
     add_stock_and_bars(db_session, ticker="NVDA", count=60, start_price=100, trend="up")
     db_session.commit()
 
-    settings = Settings(paper_initial_cash=10_000, max_daily_loss_pct=0.05)
+    settings = Settings(paper_spread_bps=0, paper_slippage_bps=0, paper_fee_bps=0, paper_initial_cash=10_000, max_daily_loss_pct=0.05)
     market_data = MarketDataService(provider=YahooFinanceProvider(), session=db_session)
     narrator = ResearchNarrator(None, "gpt-6.2-sol")
     paper_trading = PaperTradingService(db_session, settings=settings)

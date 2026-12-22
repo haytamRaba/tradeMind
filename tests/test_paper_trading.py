@@ -34,7 +34,7 @@ def add_stock_and_bar(session, *, ticker="MSFT", timestamp=None, price=100):
 
 
 def service(session, **overrides):
-    settings = Settings(paper_initial_cash=10_000, **overrides)
+    settings = Settings(paper_spread_bps=0, paper_slippage_bps=0, paper_fee_bps=0, paper_initial_cash=10_000, **overrides)
     return PaperTradingService(session, settings=settings)
 
 
@@ -135,7 +135,7 @@ def test_mad_portfolio_converts_prices_and_marks_without_double_conversion(db_se
     add_stock_and_bar(db_session, price=10)
     provider = SimpleNamespace(fetch_latest=lambda symbol: {"close": 10})
     trader = PaperTradingService(
-        db_session, settings=Settings(paper_initial_cash=10_000), fx_provider=provider
+        db_session, settings=Settings(paper_spread_bps=0, paper_slippage_bps=0, paper_fee_bps=0, paper_initial_cash=10_000), fx_provider=provider
     )
     trader.create_portfolio("demo-test", 10_000, currency="MAD")
     order = trader.execute(
@@ -148,7 +148,7 @@ def test_mad_portfolio_converts_prices_and_marks_without_double_conversion(db_se
     add_stock_and_bar(db_session, timestamp=datetime(2025, 1, 2, tzinfo=timezone.utc), price=11)
     provider = SimpleNamespace(fetch_latest=lambda symbol: {"close": 12})
     trader = PaperTradingService(
-        db_session, settings=Settings(paper_initial_cash=10_000), fx_provider=provider
+        db_session, settings=Settings(paper_spread_bps=0, paper_slippage_bps=0, paper_fee_bps=0, paper_initial_cash=10_000), fx_provider=provider
     )
     snapshot = trader.get_portfolio("demo-test")
     assert snapshot["currency"] == "MAD"
@@ -175,3 +175,27 @@ def test_missing_fx_quote_prevents_order(db_session):
             take_profit=13, idempotency_key="missing-fx", portfolio="demo-test",
         )
     assert trader.get_portfolio("demo-test")["cash"] == Decimal("10000")
+
+
+def test_execution_costs_are_included_in_sizing_cash_and_realized_pnl(db_session):
+    add_stock_and_bar(db_session)
+    trader = PaperTradingService(
+        db_session,
+        settings=Settings(
+            paper_initial_cash=10_000, paper_spread_bps=10,
+            paper_slippage_bps=5, paper_fee_bps=5,
+        ),
+    )
+    purchase = buy(trader)
+    assert purchase["quantity"] == 9
+    assert purchase["execution_price"] == Decimal("100.100")
+    assert purchase["fee"] == Decimal("0.45045")
+    assert trader.get_portfolio()["positions"][0]["average_entry_price"] == Decimal("100.15005")
+    sale = trader.execute(
+        ticker="MSFT", signal=TradeSignal.SELL, entry_price=120,
+        stop_loss=None, take_profit=None, idempotency_key="cost-sale",
+    )
+    assert sale["execution_price"] == Decimal("119.880")
+    assert sale["fee"] == Decimal("0.53946")
+    assert sale["realized_pnl"] == Decimal("177.03009")
+    assert trader.get_portfolio()["cash"] == Decimal("10177.0301")

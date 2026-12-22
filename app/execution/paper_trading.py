@@ -19,21 +19,33 @@ from app.portfolio.correlation import max_pairwise_correlation
 from app.risk.limits import RiskLimits
 from app.risk.position_sizing import PositionSizer
 from app.risk.risk_validator import RiskRejected, RiskValidator
-from app.risk.limits import RiskLimits
 from app.strategies.base import TradeSignal
 
 ZERO = Decimal("0")
 
 
 class PaperBroker(BrokerInterface):
-    """Simulate a complete market fill at the validated reference price."""
+    """Simulate market fills with a spread, adverse slippage and commission."""
 
-    def execute_market_order(
+    def __init__(self, settings: Settings | None = None) -> None:
+        settings = settings or get_settings()
+        self.spread = Decimal(str(settings.paper_spread_bps)) / Decimal("20000")
+        self.slippage = Decimal(str(settings.paper_slippage_bps)) / Decimal("10000")
+        self.fee_rate = Decimal(str(settings.paper_fee_bps)) / Decimal("10000")
+
+    def estimate_market_order(
         self, *, side: str, quantity: Decimal, reference_price: Decimal
     ) -> BrokerFill:
         if side not in {"BUY", "SELL"} or quantity <= 0 or reference_price <= 0:
             raise ValueError("Paper broker received an invalid order")
-        return BrokerFill(quantity=quantity, price=reference_price)
+        impact = self.spread + self.slippage
+        price = reference_price * (1 + impact if side == "BUY" else 1 - impact)
+        return BrokerFill(quantity=quantity, price=price, fee=quantity * price * self.fee_rate)
+
+    def execute_market_order(
+        self, *, side: str, quantity: Decimal, reference_price: Decimal
+    ) -> BrokerFill:
+        return self.estimate_market_order(side=side, quantity=quantity, reference_price=reference_price)
 
 
 class PaperTradingService:
@@ -53,7 +65,7 @@ class PaperTradingService:
         self.orders = PaperOrderRepository(session)
         self.stocks = StockRepository(session)
         self.prices = HistoricalPriceRepository(session)
-        self.broker = broker or PaperBroker()
+        self.broker = broker or PaperBroker(self.settings)
         self.currencies = CurrencyConverter(fx_provider)
         self.risk = RiskValidator(RiskLimits.from_settings(self.settings), PositionSizer())
         self.alerts = AlertService(session, settings=self.settings)
@@ -154,10 +166,13 @@ class PaperTradingService:
                     if risk_limits is not None
                     else self.risk
                 )
+                estimate = self.broker.estimate_market_order(
+                    side=side, quantity=Decimal("1"), reference_price=price
+                )
                 quantity = validator.validate_buy(
                     equity=equity,
                     cash=account.cash,
-                    entry_price=price,
+                    entry_price=estimate.price + estimate.fee,
                     stop_loss=stop,
                     take_profit=target,
                     position_count=len(positions),
@@ -210,7 +225,7 @@ class PaperTradingService:
             old_quantity = Decimal(position.quantity) if position else ZERO
             old_cost = Decimal(position.average_entry_price) if position else ZERO
             new_quantity = old_quantity + fill.quantity
-            average = ((old_quantity * old_cost) + (fill.quantity * fill.price)) / new_quantity
+            average = ((old_quantity * old_cost) + (fill.quantity * fill.price) + fill.fee) / new_quantity
             if position:
                 position.quantity = new_quantity
                 position.average_entry_price = average
@@ -236,7 +251,7 @@ class PaperTradingService:
             stored_target = target
         else:
             assert position is not None
-            realized = (fill.price - Decimal(position.average_entry_price)) * fill.quantity
+            realized = (fill.price - Decimal(position.average_entry_price)) * fill.quantity - fill.fee
             account.cash += fill.quantity * fill.price - fill.fee
             remaining = Decimal(position.quantity) - fill.quantity
             if remaining <= 0:
@@ -264,6 +279,7 @@ class PaperTradingService:
             stop_loss=stored_stop,
             take_profit=stored_target,
             realized_pnl=realized,
+            fee=fill.fee,
         )
         self.orders.add(order)
         return self._serialize_order(order, symbol, account.cash)
@@ -477,8 +493,9 @@ class PaperTradingService:
             "stop_loss": order.stop_loss,
             "take_profit": order.take_profit,
             "realized_pnl": order.realized_pnl,
+            "fee": order.fee,
             "cash_after": cash,
             "idempotency_key": order.idempotency_key,
-            "message": order.rejection_reason or "Paper order filled at the reference price.",
+            "message": order.rejection_reason or "Paper order filled with simulated execution costs.",
             "replayed": replayed,
         }

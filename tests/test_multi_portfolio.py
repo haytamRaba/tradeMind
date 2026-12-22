@@ -37,7 +37,7 @@ def add_stock_and_bar(session, *, ticker="MSFT", timestamp=None, price=100):
 
 def make_service(session) -> PaperTradingService:
     return PaperTradingService(
-        session, settings=Settings(paper_initial_cash=10_000)
+        session, settings=Settings(paper_spread_bps=0, paper_slippage_bps=0, paper_fee_bps=0, paper_initial_cash=10_000)
     )
 
 

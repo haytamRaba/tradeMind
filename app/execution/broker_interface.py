@@ -15,6 +15,12 @@ class BrokerFill:
 
 
 class BrokerInterface(ABC):
+    def estimate_market_order(
+        self, *, side: str, quantity: Decimal, reference_price: Decimal
+    ) -> BrokerFill:
+        """Estimate execution terms before applying risk limits."""
+        return BrokerFill(quantity=quantity, price=reference_price)
+
     @abstractmethod
     def execute_market_order(
         self, *, side: str, quantity: Decimal, reference_price: Decimal
