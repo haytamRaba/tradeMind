@@ -2,6 +2,26 @@
 
 TradeMind is an AI-assisted stock research and paper-trading platform. The long-term design keeps market calculations and risk controls deterministic while AI interprets validated evidence and explains results.
 
+## Screenshots
+
+### Dashboard
+
+TradeMind’s dashboard brings together paper account equity, available cash, market charts, and the auto-trading engine status.
+
+![TradeMind dashboard](docs/images/dashboard.png)
+
+### Market Analysis and Deep Research
+
+Review a ticker’s price history and the six-method ensemble before asking the research agent or opening a paper trade.
+
+![TradeMind market analysis](docs/images/analysis.png)
+
+### Learning Center
+
+Explore the planned learning path and links to educational resources from Moroccan market institutions.
+
+![TradeMind learning center](docs/images/learning.png)
+
 ## Current phase
 
 Phases 1–4 are complete: validated market data, six deterministic strategies, a backtester and optimizer, multi-portfolio paper trading with correlation limits, persisted alerts, WebSocket streams, scheduled research, and optional explainability agents (rationale, debate, news sentiment, fundamentals). The Streamlit dashboard provides ticker dropdowns backed by a saved symbol catalog, a backtest visualizer, and live price/position feeds.
