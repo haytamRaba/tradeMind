@@ -16,7 +16,6 @@ def upgrade() -> None:
         sa.Column(
             "stock_id",
             sa.Integer(),
-            sa.ForeignKey("stocks.id", ondelete="CASCADE"),
             nullable=False,
         ),
         sa.Column("ticker", sa.String(length=12), nullable=False),
