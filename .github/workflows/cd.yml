@@ -1,0 +1,158 @@
+name: CD
+
+on:
+  # Déclenché automatiquement quand la CI se termine sur main
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [main]
+  # Déclenchement manuel pour le rollback
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "Action à exécuter"
+        type: choice
+        options:
+          - deploy
+          - rollback
+        default: deploy
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cd-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  # ------------------------------------------------------------
+  # 1. DÉPLOIEMENT STAGING (automatique)
+  # ------------------------------------------------------------
+  deploy-staging:
+    name: Deploy to staging
+    runs-on: ubuntu-latest
+    if: |
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success') ||
+      (github.event_name == 'workflow_dispatch' && inputs.action == 'deploy')
+    environment:
+      name: staging
+      url: https://staging.trademind.example.com
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Set up kubectl
+        uses: azure/setup-kubectl@v4
+        with:
+          version: v1.30.0
+
+      - name: Configure kubeconfig
+        run: |
+          mkdir -p ~/.kube
+          echo "${{ secrets.KUBECONFIG_STAGING }}" | base64 -d > ~/.kube/config
+          chmod 600 ~/.kube/config
+
+      - name: Apply Kubernetes manifests (staging)
+        run: kubectl apply -n trademind-staging -f k8s/staging/
+
+      - name: Update image tags
+        run: |
+          TAG=${{ github.event.workflow_run.head_sha || github.sha }}
+          kubectl set image deployment/trademind-api \
+            api=ghcr.io/${{ github.repository }}/api:$TAG \
+            -n trademind-staging
+          kubectl set image deployment/trademind-streamlit \
+            streamlit=ghcr.io/${{ github.repository }}/streamlit:$TAG \
+            -n trademind-staging
+
+      - name: Wait for rollout
+        run: |
+          kubectl rollout status deployment/trademind-api -n trademind-staging --timeout=300s
+          kubectl rollout status deployment/trademind-streamlit -n trademind-staging --timeout=300s
+
+  # ------------------------------------------------------------
+  # 2. DÉPLOIEMENT PRODUCTION (approbation manuelle)
+  # ------------------------------------------------------------
+  deploy-production:
+    name: Deploy to production
+    runs-on: ubuntu-latest
+    needs: [deploy-staging]
+    if: |
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success') ||
+      (github.event_name == 'workflow_dispatch' && inputs.action == 'deploy')
+    environment:
+      name: production
+      url: https://trademind.example.com
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Set up kubectl
+        uses: azure/setup-kubectl@v4
+        with:
+          version: v1.30.0
+
+      - name: Configure kubeconfig
+        run: |
+          mkdir -p ~/.kube
+          echo "${{ secrets.KUBECONFIG_PROD }}" | base64 -d > ~/.kube/config
+          chmod 600 ~/.kube/config
+
+      - name: Apply Kubernetes manifests (production)
+        run: kubectl apply -n trademind-prod -f k8s/prod/
+
+      - name: Update image tags
+        run: |
+          TAG=${{ github.event.workflow_run.head_sha || github.sha }}
+          kubectl set image deployment/trademind-api \
+            api=ghcr.io/${{ github.repository }}/api:$TAG \
+            -n trademind-prod
+          kubectl set image deployment/trademind-streamlit \
+            streamlit=ghcr.io/${{ github.repository }}/streamlit:$TAG \
+            -n trademind-prod
+
+      - name: Wait for rollout
+        run: |
+          kubectl rollout status deployment/trademind-api -n trademind-prod --timeout=300s
+          kubectl rollout status deployment/trademind-streamlit -n trademind-prod --timeout=300s
+
+      - name: Rollback on failure
+        if: failure()
+        run: |
+          kubectl rollout undo deployment/trademind-api -n trademind-prod || true
+          kubectl rollout undo deployment/trademind-streamlit -n trademind-prod || true
+
+  # ------------------------------------------------------------
+  # 3. ROLLBACK MANUEL
+  # ------------------------------------------------------------
+  rollback:
+    name: Manual rollback
+    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch' && inputs.action == 'rollback'
+    environment:
+      name: production
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up kubectl
+        uses: azure/setup-kubectl@v4
+        with:
+          version: v1.30.0
+
+      - name: Configure kubeconfig
+        run: |
+          mkdir -p ~/.kube
+          echo "${{ secrets.KUBECONFIG_PROD }}" | base64 -d > ~/.kube/config
+          chmod 600 ~/.kube/config
+
+      - name: Rollback deployments
+        run: |
+          kubectl rollout undo deployment/trademind-api -n trademind-prod
+          kubectl rollout undo deployment/trademind-streamlit -n trademind-prod
+
+      - name: Wait for rollback
+        run: |
+          kubectl rollout status deployment/trademind-api -n trademind-prod --timeout=300s
+          kubectl rollout status deployment/trademind-streamlit -n trademind-prod --timeout=300s
