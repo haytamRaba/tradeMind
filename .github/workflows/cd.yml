@@ -28,6 +28,7 @@ jobs:
   # ------------------------------------------------------------
   # 1. DÉPLOIEMENT STAGING (automatique)
   # ------------------------------------------------------------
+  
   deploy-staging:
     name: Deploy to staging
     runs-on: self-hosted
@@ -36,123 +37,90 @@ jobs:
       (github.event_name == 'workflow_dispatch' && inputs.action == 'deploy')
     environment:
       name: staging
-      url: https://staging.trademind.example.com
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
-      - name: Set up kubectl
-        uses: azure/setup-kubectl@v4
-        with:
-          version: v1.30.0
-
-      - name: Configure kubeconfig
+      - name: Log in to GHCR
         run: |
-          mkdir -p ~/.kube
-          echo "${{ secrets.KUBECONFIG_STAGING }}" | base64 -d > ~/.kube/config
-          chmod 600 ~/.kube/config
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
 
-      - name: Apply Kubernetes manifests (staging)
-        run: kubectl apply -n trademind-staging -f k8s/staging/
-
-      - name: Update image tags
+      - name: Deploy with Docker Compose
         run: |
-          TAG=${{ github.event.workflow_run.head_sha || github.sha }}
-          kubectl set image deployment/trademind-api \
-            api=ghcr.io/${{ github.repository }}/api:$TAG \
-            -n trademind-staging
-          kubectl set image deployment/trademind-streamlit \
-            streamlit=ghcr.io/${{ github.repository }}/streamlit:$TAG \
-            -n trademind-staging
+          $env:TAG = "${{ github.event.workflow_run.head_sha || github.sha }}"
+          docker compose -f docker-compose.yml pull
+          docker compose -f docker-compose.yml up -d --remove-orphans
 
-      - name: Wait for rollout
-        run: |
-          kubectl rollout status deployment/trademind-api -n trademind-staging --timeout=300s
-          kubectl rollout status deployment/trademind-streamlit -n trademind-staging --timeout=300s
+      - name: Verify services
+        run: docker compose -f docker-compose.yml ps
 
   # ------------------------------------------------------------
   # 2. DÉPLOIEMENT PRODUCTION (approbation manuelle)
   # ------------------------------------------------------------
-  deploy-production:
-    name: Deploy to production
-    runs-on: ubuntu-latest
-    needs: [deploy-staging]
-    if: |
-      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success') ||
-      (github.event_name == 'workflow_dispatch' && inputs.action == 'deploy')
-    environment:
-      name: production
-      url: https://trademind.example.com
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+    deploy-production:
+      name: Deploy to production
+      runs-on: self-hosted
+      needs: [deploy-staging]
+      if: |
+         (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success') ||
+         (github.event_name == 'workflow_dispatch' && inputs.action == 'deploy')
+      environment:
+         name: production
+      steps:
+         - uses: actions/checkout@v4
+         with:
+            ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
-      - name: Set up kubectl
-        uses: azure/setup-kubectl@v4
-        with:
-          version: v1.30.0
+         - name: Log in to GHCR
+         run: |
+            echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
 
-      - name: Configure kubeconfig
-        run: |
-          mkdir -p ~/.kube
-          echo "${{ secrets.KUBECONFIG_PROD }}" | base64 -d > ~/.kube/config
-          chmod 600 ~/.kube/config
+         - name: Record previous tag for rollback
+         run: |
+            if (Test-Path .last_tag) { Get-Content .last_tag | Out-File .prev_tag }
 
-      - name: Apply Kubernetes manifests (production)
-        run: kubectl apply -n trademind-prod -f k8s/prod/
+         - name: Deploy with Docker Compose
+         run: |
+            $env:TAG = "${{ github.event.workflow_run.head_sha || github.sha }}"
+            docker compose -f docker-compose.yml pull
+            docker compose -f docker-compose.yml up -d --remove-orphans
+            $env:TAG | Out-File .last_tag
 
-      - name: Update image tags
-        run: |
-          TAG=${{ github.event.workflow_run.head_sha || github.sha }}
-          kubectl set image deployment/trademind-api \
-            api=ghcr.io/${{ github.repository }}/api:$TAG \
-            -n trademind-prod
-          kubectl set image deployment/trademind-streamlit \
-            streamlit=ghcr.io/${{ github.repository }}/streamlit:$TAG \
-            -n trademind-prod
+         - name: Verify services
+         run: docker compose -f docker-compose.yml ps
 
-      - name: Wait for rollout
-        run: |
-          kubectl rollout status deployment/trademind-api -n trademind-prod --timeout=300s
-          kubectl rollout status deployment/trademind-streamlit -n trademind-prod --timeout=300s
-
-      - name: Rollback on failure
-        if: failure()
-        run: |
-          kubectl rollout undo deployment/trademind-api -n trademind-prod || true
-          kubectl rollout undo deployment/trademind-streamlit -n trademind-prod || true
+         - name: Rollback on failure
+         if: failure()
+         run: |
+            if (Test-Path .prev_tag) {
+               $env:TAG = Get-Content .prev_tag
+               docker compose -f docker-compose.yml up -d --remove-orphans
+            }
 
   # ------------------------------------------------------------
   # 3. ROLLBACK MANUEL
   # ------------------------------------------------------------
-  rollback:
+    rollback:
     name: Manual rollback
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     if: github.event_name == 'workflow_dispatch' && inputs.action == 'rollback'
     environment:
       name: production
     steps:
       - uses: actions/checkout@v4
 
-      - name: Set up kubectl
-        uses: azure/setup-kubectl@v4
-        with:
-          version: v1.30.0
-
-      - name: Configure kubeconfig
+      - name: Log in to GHCR
         run: |
-          mkdir -p ~/.kube
-          echo "${{ secrets.KUBECONFIG_PROD }}" | base64 -d > ~/.kube/config
-          chmod 600 ~/.kube/config
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
 
-      - name: Rollback deployments
+      - name: Rollback to previous tag
         run: |
-          kubectl rollout undo deployment/trademind-api -n trademind-prod
-          kubectl rollout undo deployment/trademind-streamlit -n trademind-prod
-
-      - name: Wait for rollback
-        run: |
-          kubectl rollout status deployment/trademind-api -n trademind-prod --timeout=300s
-          kubectl rollout status deployment/trademind-streamlit -n trademind-prod --timeout=300s
+          if (Test-Path .prev_tag) {
+            $env:TAG = Get-Content .prev_tag
+            docker compose -f docker-compose.yml pull
+            docker compose -f docker-compose.yml up -d --remove-orphans
+          } else {
+            Write-Error "No previous tag found"
+            exit 1
+          }

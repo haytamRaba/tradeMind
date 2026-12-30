@@ -18,16 +18,14 @@ services:
       retries: 5
     networks:
       - trademind-network
-
   # FastAPI backend
   api:
-    build:
-      context: .
-      dockerfile: Dockerfile
+    image: ghcr.io/haytamraba/trademind/api:${TAG:-latest}
+
     container_name: trademind-api
     environment:
       DATABASE_URL: postgresql+psycopg2://trademind:trademind@postgres:5432/trademind
-      APP_ENV: development
+      APP_ENV: ${APP_ENV:-development}
       LOG_LEVEL: INFO
     ports:
       - "8000:8000"
@@ -40,18 +38,15 @@ services:
       timeout: 5s
       retries: 10
       start_period: 20s
-    volumes:
-      - .:/app
     command: >
-      sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
+      sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"
     networks:
       - trademind-network
 
   # Streamlit frontend
   streamlit:
-    build:
-      context: .
-      dockerfile: Dockerfile.streamlit
+    image: ghcr.io/haytamraba/trademind/streamlit:${TAG:-latest}
+
     container_name: trademind-streamlit
     environment:
       FASTAPI_BASE_URL: http://api:8000
@@ -68,11 +63,9 @@ services:
       timeout: 5s
       retries: 5
       start_period: 20s
-    volumes:
-      - ./frontend:/app/frontend
     command: streamlit run frontend/app.py --server.port=8501 --server.address=0.0.0.0
     networks:
-      - trademind-network
+      - trademind-network 
 
 volumes:
   postgres_data:
