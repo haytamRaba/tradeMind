@@ -17,6 +17,13 @@ env/
 .env.local
 .env.*.local
 
+*.md
+*.png
+*.jpg
+*.svg
+
+docs
+
 # IDE
 .vscode/
 .idea/
@@ -30,6 +37,7 @@ Thumbs.db
 # Test / coverage
 .pytest_cache/
 .coverage
+coverage.xml
 htmlcov/
 .tox/
 
@@ -50,3 +58,13 @@ graphify-out/
 
 # Local technical manual
 /xlop.md
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!terraform.tfvars.example
+crash.log
+override.tf
+override.tf.json

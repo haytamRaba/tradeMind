@@ -1,0 +1,43 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: migrate
+  namespace: trademind
+spec:
+  backoffLimit: 3
+  template:
+    metadata:
+      labels:
+        app: migrate
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: migrate
+          image: ghcr.io/haytamraba/trademind/api:latest
+          command:
+            - sh
+            - -c
+            - alembic upgrade head
+          env:
+            - name: APP_ENV
+              value: production
+            - name: DB_HOST
+              value: postgres
+            - name: DB_PORT
+              value: "5432"
+            - name: DB_USER
+              value: trademind
+            - name: DB_NAME
+              value: trademind
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: trademind-secrets
+                  key: postgres-password
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 250m
+              memory: 256Mi
