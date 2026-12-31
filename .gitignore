@@ -68,3 +68,6 @@ graphify-out/
 crash.log
 override.tf
 override.tf.json
+
+# Local secrets
+k8s/secret.yaml

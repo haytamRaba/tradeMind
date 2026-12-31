@@ -1,14 +1,19 @@
 output "public_ip" {
   description = "Public IP of the Docker host"
-  value       = aws_instance.host.public_ip
+  value       = azurerm_public_ip.main.ip_address
 }
 
 output "api_url" {
   description = "FastAPI base URL"
-  value       = "http://${aws_instance.host.public_ip}:8000"
+  value       = "http://${azurerm_public_ip.main.ip_address}:8000"
 }
 
 output "streamlit_url" {
   description = "Streamlit dashboard URL"
-  value       = "http://${aws_instance.host.public_ip}:8501"
+  value       = "http://${azurerm_public_ip.main.ip_address}:8501"
+}
+
+output "ssh_command" {
+  description = "SSH command"
+  value       = "ssh ${var.admin_username}@${azurerm_public_ip.main.ip_address}"
 }
