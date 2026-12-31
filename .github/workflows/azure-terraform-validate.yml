@@ -1,0 +1,26 @@
+name: Azure Terraform validation
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - infra/terraform/**
+      - .github/workflows/azure-terraform-validate.yml
+  pull_request:
+    paths:
+      - infra/terraform/**
+      - .github/workflows/azure-terraform-validate.yml
+  workflow_dispatch:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+      - name: Check formatting
+        run: terraform -chdir=infra/terraform fmt -check -recursive
+      - name: Initialize providers
+        run: terraform -chdir=infra/terraform init -backend=false -input=false
+      - name: Validate configuration
+        run: terraform -chdir=infra/terraform validate

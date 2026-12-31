@@ -1,0 +1,4 @@
+resource_group_name = "rg-devops-lab"
+location            = "westeurope"
+registry_name       = "replacewithuniquename"
+environment         = "staging"
