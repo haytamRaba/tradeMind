@@ -40,6 +40,18 @@ jobs:
     environment:
       name: staging
     steps:
+      - name: Validate deploy secrets
+        env:
+          AZURE_VM_HOST: ${{ secrets.AZURE_VM_HOST }}
+          AZURE_VM_USER: ${{ secrets.AZURE_VM_USER }}
+          AZURE_VM_SSH_KEY: ${{ secrets.AZURE_VM_SSH_KEY }}
+        run: |
+          missing=0
+          for name in AZURE_VM_HOST AZURE_VM_USER AZURE_VM_SSH_KEY; do
+            if [ -z "${!name}" ]; then echo "::error::Missing secret $name (set in Environment 'staging' or repo secrets)"; missing=1; fi
+          done
+          exit $missing
+
       - name: Deploy over SSH to Azure VM
         uses: appleboy/ssh-action@v1.2.2
         env:
@@ -80,6 +92,18 @@ jobs:
     environment:
       name: production
     steps:
+      - name: Validate deploy secrets
+        env:
+          AZURE_VM_HOST: ${{ secrets.AZURE_VM_HOST }}
+          AZURE_VM_USER: ${{ secrets.AZURE_VM_USER }}
+          AZURE_VM_SSH_KEY: ${{ secrets.AZURE_VM_SSH_KEY }}
+        run: |
+          missing=0
+          for name in AZURE_VM_HOST AZURE_VM_USER AZURE_VM_SSH_KEY; do
+            if [ -z "${!name}" ]; then echo "::error::Missing secret $name (set in Environment 'production' or repo secrets)"; missing=1; fi
+          done
+          exit $missing
+
       - name: Deploy over SSH to Azure VM
         uses: appleboy/ssh-action@v1.2.2
         env:
@@ -119,6 +143,18 @@ jobs:
     environment:
       name: ${{ inputs.target }}
     steps:
+      - name: Validate deploy secrets
+        env:
+          AZURE_VM_HOST: ${{ secrets.AZURE_VM_HOST }}
+          AZURE_VM_USER: ${{ secrets.AZURE_VM_USER }}
+          AZURE_VM_SSH_KEY: ${{ secrets.AZURE_VM_SSH_KEY }}
+        run: |
+          missing=0
+          for name in AZURE_VM_HOST AZURE_VM_USER AZURE_VM_SSH_KEY; do
+            if [ -z "${!name}" ]; then echo "::error::Missing secret $name"; missing=1; fi
+          done
+          exit $missing
+
       - name: Rollback over SSH to Azure VM
         uses: appleboy/ssh-action@v1.2.2
         env:
